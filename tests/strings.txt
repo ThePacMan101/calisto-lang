@@ -1,0 +1,18 @@
+"abc\"def\'ghi\njkl"
+
+''
+
+"abracadabra"
+
+    ""
+
+
+"\\ \a \b \v \f \r \t \n ok"
+
+"\\"
+
+"\n\t xxx  \n\t xx \n\t x"
+
+"\n\t xxx  \n\t xx \n\t x
+
+"asda .

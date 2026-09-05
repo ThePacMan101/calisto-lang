@@ -1,0 +1,1253 @@
+--[================================================================================[
+ ▄████████    ▄████████  ▄█        ▄█     ▄████████     ███      ▄██████▄  
+███    ███   ███    ███ ███       ███    ███    ███ ▀█████████▄ ███    ███ 
+███    █▀    ███    ███ ███       ███▌   ███    █▀     ▀███▀▀██ ███    ███ 
+███          ███    ███ ███       ███▌   ███            ███   ▀ ███    ███ 
+███        ▀███████████ ███       ███▌ ▀███████████     ███     ███    ███ 
+███    █▄    ███    ███ ███       ███           ███     ███     ███    ███ 
+███    ███   ███    ███ ███▌    ▄ ███     ▄█    ███     ███     ███    ███ 
+████████▀    ███    █▀  █████▄▄██ █▀    ▄████████▀     ▄████▀    ▀██████▀  
+                        ▀                                                  
+
+       _                       
+      | |    _____  _____ _ __ 
+      | |   / _ \ \/ / _ \ '__|
+      | |__|  __/>  <  __/ |   
+      |_____\___/_/\_\___|_|   
+                          
+
+    Analise Lexica:
+        - recebe uma string
+        - produz uma sequencia de tokens
+  
+    palavras reservadas de Lua:
+        and       break     do        else      elseif    end
+        false     for       function  global    goto      if
+        in        local     nil       not       or        repeat
+        return    then      true      until     while
+  
+    simbolos em Lua:
+        +     -     *     /     %     ^     #
+        &     ~     |     <<    >>    //
+        ==    ~=    <=    >=    <     >     =
+        (     )     {     }     [     ]     ::
+        ;     :     ,     .     ..    ...
+
+    numeros:
+        10     6e-2    4.    
+        5.14    .3    0x12
+  
+    strings:
+        a string inteira eh um token so, pois o parser nao 
+        esta interessado no conteudo da string
+  
+    comentarios:
+        -- comentario numero 1 [\n]
+        --[[ comentario numero 2 ]]
+    
+    partes de um token:
+        - categoria (nome,numero,+,-,else,[...])
+            [importa para o parser]
+        - valor semantico (valor do numero, conteudo da string)
+            [nao importa para o parser]
+        - numero da linha e coluna
+
+    como lidar com tokens que comecam parecido?
+    ex: . vs .. , < vs <= , [...]
+    resposta: sempre escolher o mais comprido! O Lexer eh guloso!
+    6..7 vira [6.0][0.7]
+
+
+
+
+
+
+
+
+
+
+
+
+]================================================================================]
+
+
+Lexer  = { 
+    code_string,
+    pos,
+    line,
+    col,
+    start_pos,
+    start_line,
+    start_col,
+    config
+}
+
+Lexer.init = function(file_name,config)
+    local f = io.open(file_name,"r")
+    if not f then 
+        print("Couldn't open \""..file_name.."\"")
+        return false
+    end
+    Lexer.code_string = f:read("*all")
+    f:close()
+    Lexer.pos = 1 
+    Lexer.line = 1 
+    Lexer.col = 1
+    Lexer.start_pos = 1 
+    Lexer.start_line = 1 
+    Lexer.start_col = 1 
+    Lexer.config = config or {}
+
+    is_alpha = {}
+    is_alpha["a"] = true;is_alpha["b"] = true;is_alpha["c"] = true;is_alpha["d"] = true;
+    is_alpha["e"] = true;is_alpha["f"] = true;is_alpha["g"] = true;is_alpha["h"] = true;
+    is_alpha["i"] = true;is_alpha["j"] = true;is_alpha["k"] = true;is_alpha["l"] = true;
+    is_alpha["m"] = true;is_alpha["n"] = true;is_alpha["o"] = true;is_alpha["p"] = true;
+    is_alpha["q"] = true;is_alpha["r"] = true;is_alpha["s"] = true;is_alpha["t"] = true;
+    is_alpha["u"] = true;is_alpha["v"] = true;is_alpha["w"] = true;is_alpha["x"] = true;
+    is_alpha["y"] = true;is_alpha["z"] = true;
+
+    is_alpha["A"] = true;is_alpha["B"] = true;is_alpha["C"] = true;is_alpha["D"] = true;
+    is_alpha["E"] = true;is_alpha["F"] = true;is_alpha["G"] = true;is_alpha["H"] = true;
+    is_alpha["I"] = true;is_alpha["J"] = true;is_alpha["K"] = true;is_alpha["L"] = true;
+    is_alpha["M"] = true;is_alpha["N"] = true;is_alpha["O"] = true;is_alpha["P"] = true;
+    is_alpha["Q"] = true;is_alpha["R"] = true;is_alpha["S"] = true;is_alpha["T"] = true;
+    is_alpha["U"] = true;is_alpha["V"] = true;is_alpha["W"] = true;is_alpha["X"] = true;
+    is_alpha["Y"] = true;is_alpha["Z"] = true;
+
+    is_digit = {}
+    is_digit["0"] = true;is_digit["1"] = true;is_digit["2"] = true;is_digit["3"] = true;
+    is_digit["4"] = true;is_digit["5"] = true;is_digit["6"] = true;is_digit["7"] = true;
+    is_digit["8"] = true;is_digit["9"] = true;
+
+    is_hex_alpha = {}
+    is_hex_alpha["a"] = true;is_hex_alpha["A"] = true;
+    is_hex_alpha["b"] = true;is_hex_alpha["B"] = true;
+    is_hex_alpha["c"] = true;is_hex_alpha["C"] = true;
+    is_hex_alpha["d"] = true;is_hex_alpha["D"] = true;
+    is_hex_alpha["e"] = true;is_hex_alpha["E"] = true;
+    is_hex_alpha["f"] = true;is_hex_alpha["F"] = true;
+
+    is_keyword = {}
+    is_keyword["and"] = true;is_keyword["break"] = true;is_keyword["do"] = true;
+    is_keyword["else"] = true;is_keyword["elseif"] = true;is_keyword["end"] = true;
+    is_keyword["false"] = true;is_keyword["for"] = true;is_keyword["function"] = true;
+    is_keyword["global"] = true;is_keyword["goto"] = true;is_keyword["if"] = true;
+    is_keyword["in"] = true;is_keyword["local"] = true;is_keyword["nil"] = true;
+    is_keyword["not"] = true;is_keyword["or"] = true;is_keyword["repeat"] = true;
+    is_keyword["return"] = true;is_keyword["then"] = true;is_keyword["true"] = true;
+    is_keyword["until"] = true;is_keyword["while"] = true;
+
+    return true
+end
+
+Lexer.peek = function(n)
+    n = n or 0
+    if Lexer.pos+n > #Lexer.code_string then
+        return nil
+    end
+    return string.sub(Lexer.code_string , Lexer.pos+n , Lexer.pos+n )
+end
+
+Lexer.print_token = function(tok)
+    if Lexer.config.quiet then return end
+    if not tok then
+        print(Lexer.start_line,Lexer.start_col)
+        return 
+    end
+    print(Lexer.start_line,Lexer.start_col,tok.tag)
+    if tok.val then
+        print(tok.val)
+    end
+end
+
+Lexer.next = function()
+    if Lexer.peek() == "\n" then
+        Lexer.line = Lexer.line+1
+        Lexer.col = 1
+    else
+        Lexer.col = Lexer.col+1
+    end
+    Lexer.pos = Lexer.pos+1
+end
+
+Lexer.get_text_at_line = function(line)
+    local skip_line = string.gmatch(Lexer.code_string,"[^\n]*")
+    local text
+    for _=1,line do
+        text = skip_line()
+    end
+    return text
+end
+
+Lexer.error = function(err_msg)
+    if Lexer.config.supress_error_msgs then return; end
+    print("[SYNTAX ERROR] "..err_msg .." at line ".. Lexer.start_line .." position ".. Lexer.start_col)
+    local err_line = Lexer.get_text_at_line(Lexer.start_line)
+    local offset = Lexer.start_col-1
+
+    if #err_line > 80 then
+        -- Error line is too big, so we truncate
+        local starting_col = Lexer.start_col - 40
+        local ending_col = Lexer.start_col + 40
+        local head = ""
+        local tail = ""
+
+        if starting_col <= 1 then 
+            starting_col = 1
+        else
+            head = "..."
+        end
+
+        if ending_col >= #err_line then 
+            ending_col = #err_line 
+        else
+            tail = "..."
+        end
+
+        offset = #head + (Lexer.start_col - starting_col)
+        err_line = head..string.sub(err_line,starting_col,ending_col)..tail
+    end
+    
+    print("near "..err_line)
+    io.write("     ")
+    for _=1,offset do
+        io.write(" ")
+    end
+    print("^")
+end
+
+Lexer.Token = function(tag,val)
+    return {tag=tag,val=val}
+end
+
+Lexer.skip_multi_line_comments = function(equals_signs)
+    -- I skip everything until I find a "]", at which point I try
+    -- to end the multiline comment, If I fail, I keep skipping until
+    -- I find another "]" and then try again, and so goes on
+    
+    -- skip everything until you find a ]
+    while Lexer.peek() ~= "]" do
+        Lexer.next() 
+        if Lexer.peek() == nil then 
+            return 
+        end 
+    end
+    Lexer.next() -- skip ]
+    
+    -- count how many equals signs after ]
+    local closing_equals_signs = 0
+    while Lexer.peek() == "=" do 
+        closing_equals_signs = closing_equals_signs + 1
+        Lexer.next()
+    end 
+    if (closing_equals_signs == equals_signs) and Lexer.peek() == "]" then
+        Lexer.next();
+    else 
+        Lexer.skip_multi_line_comments(equals_signs)
+    end
+end
+
+Lexer.get_token = function()
+    Lexer.start_col = Lexer.col
+    Lexer.start_line = Lexer.line
+    Lexer.start_pos = Lexer.pos
+    -- consume chars until I have a full token and return that
+    -- while at it, update pos, col and line.
+    
+    local curr_char = Lexer.peek() 
+    -- EOF
+    if curr_char == nil then
+        return Lexer.Token("EOF")
+    -- +
+    elseif curr_char == "+" then
+        Lexer.next()
+        return Lexer.Token("+")
+    -- *
+    elseif curr_char == "*" then
+        Lexer.next()
+        return Lexer.Token("*")
+    -- %
+    elseif curr_char == "%" then
+        Lexer.next()
+        return Lexer.Token("%")
+    -- ^
+    elseif curr_char == "^" then
+        Lexer.next()
+        return Lexer.Token("^")
+    -- #
+    elseif curr_char == "#" then
+        Lexer.next()
+        return Lexer.Token("#")
+    -- &
+    elseif curr_char == "&" then
+        Lexer.next()
+        return Lexer.Token("&")
+    -- |
+    elseif curr_char == "|" then
+        Lexer.next()
+        return Lexer.Token("|")
+    -- (
+    elseif curr_char == "(" then
+        Lexer.next()
+        return Lexer.Token("(")
+    -- )
+    elseif curr_char == ")" then
+        Lexer.next()
+        return Lexer.Token(")")
+    -- {
+    elseif curr_char == "{" then
+        Lexer.next()
+        return Lexer.Token("{")
+    -- }
+    elseif curr_char == "}" then
+        Lexer.next()
+        return Lexer.Token("}")
+    -- ]
+    elseif curr_char == "]" then
+        Lexer.next()
+        return Lexer.Token("]")
+    -- ;
+    elseif curr_char == ";" then
+        Lexer.next()
+        return Lexer.Token(";")
+    -- ,
+    elseif curr_char == "," then
+        Lexer.next()
+        return Lexer.Token(",")
+
+    -- : , ::
+    elseif curr_char == ":" then
+        Lexer.next()
+        if Lexer.peek() == ":" then
+            Lexer.next()
+            return Lexer.Token("::")
+        else
+            return Lexer.Token(":")
+        end
+
+    -- / , //
+    elseif curr_char == "/" then
+        Lexer.next()
+        if Lexer.peek() == "/" then
+            Lexer.next()
+            return Lexer.Token("//")
+        else
+            return Lexer.Token("/")
+        end
+    
+    -- ~ , ~=
+    elseif curr_char == "~" then
+        Lexer.next()
+        if Lexer.peek() == "=" then
+            return Lexer.Token("~=")
+        else 
+            return Lexer.Token("~")
+        end
+
+    -- = , ==
+    elseif curr_char == "=" then
+        Lexer.next()
+        if Lexer.peek() == "=" then
+            Lexer.next()
+            return Lexer.Token("==")
+        else
+            return Lexer.Token("=")
+        end
+
+    -- < , <<, <=
+    elseif curr_char == "<" then
+        Lexer.next()
+        curr_char = Lexer.peek()
+        if curr_char == "<" then
+            Lexer.next()
+            return Lexer.Token("<<")
+        elseif curr_char == "=" then
+            Lexer.next()
+            return Lexer.Token("<=")
+        else
+            return Lexer.Token("<")
+        end
+
+    -- > , >>, >=
+    elseif curr_char == ">" then
+        Lexer.next()
+        curr_char = Lexer.peek()
+        if curr_char == ">" then
+            Lexer.next()
+            return Lexer.Token(">>")
+        elseif curr_char == "=" then
+            Lexer.next()
+            return Lexer.Token(">=")
+        else
+            return Lexer.Token(">")
+        end
+    
+    -- . , .. , ... , floating point numbers starting with "."
+    elseif Lexer.peek() == "." then
+        local starting_pos = Lexer.pos
+        Lexer.next()
+        curr_char = Lexer.peek()
+        if curr_char == "." then
+            Lexer.next()
+            if Lexer.peek() == "." then
+                Lexer.next()
+                return Lexer.Token("...")
+            else
+                return Lexer.Token("..")
+            end
+        elseif is_digit[curr_char] then -- its a number!
+            Lexer.next()
+            curr_char = Lexer.peek()
+            while is_digit[curr_char] do
+                Lexer.next()
+                curr_char = Lexer.peek()
+            end
+            local value = string.sub(Lexer.code_string,starting_pos,Lexer.pos)
+            return Lexer.Token("NUMBER",tonumber(value))
+        else
+            return Lexer.Token(".")
+        end
+
+    -- invisible characters
+    elseif curr_char == " " 
+        or curr_char == "\t" 
+        or curr_char == "\r"
+        or curr_char == "\n" then
+        Lexer.next()
+        curr_char = Lexer.peek()
+        while curr_char == " " or 
+              curr_char == "\t" or
+              curr_char == "\r" or 
+              curr_char == "\n" do
+            Lexer.next()
+            curr_char = Lexer.peek()
+        end 
+
+        return Lexer.get_token()
+    
+    -- minus (-) , single line comments , multi line comments
+    elseif curr_char == "-" then
+        Lexer.next()
+        if Lexer.peek() == "-" then
+            Lexer.next()
+            if Lexer.peek() == "[" then
+                Lexer.next()
+                local equals_signs = 0
+                while Lexer.peek() == "=" do
+                    equals_signs = equals_signs + 1
+                    Lexer.next() 
+                end
+                if Lexer.peek() == "[" then -- I'm at a multi line comment
+                    Lexer.skip_multi_line_comments(equals_signs)
+                    return Lexer.get_token()
+                end   
+            end
+            while Lexer.peek() ~= "\n" and Lexer.peek() ~= nil do
+                Lexer.next()
+            end
+            Lexer.next()
+            return Lexer.get_token()
+        else 
+            return Lexer.Token("-")
+        end
+
+    -- identifiers and keywords
+    elseif is_alpha[curr_char] or curr_char == "_" then
+        local starting_pos = Lexer.pos
+        curr_char = Lexer.peek()
+        while is_alpha[curr_char] or curr_char == "_" or is_digit[curr_char] do
+            Lexer.next()
+            curr_char = Lexer.peek()
+        end 
+        local value = string.sub(Lexer.code_string,starting_pos,Lexer.pos-1)
+        if is_keyword[value] then -- value is a keyword!
+            return Lexer.Token(value)
+        end
+        return Lexer.Token("NAME",value)
+        
+    -- simple strings
+    elseif curr_char == "\"" or curr_char == "\'" then
+        local opening_quote = curr_char -- we store this so we can close correctly
+        Lexer.next() -- skip " or '
+        local value = ""
+        local starting_pos = Lexer.pos
+        while true do
+            curr_char = Lexer.peek()
+            -- unterminated string error
+            if curr_char == nil or curr_char == "\n" then
+                Lexer.error("Unterminated string")
+                Lexer.next() -- skip current character to keep consistency for next token
+                -- current string is invalid anyway
+                return nil
+            -- writing a special character
+            elseif curr_char == "\\" then
+                value = value .. string.sub(Lexer.code_string,starting_pos,Lexer.pos-1)
+                Lexer.next() -- skip \
+                curr_char = Lexer.peek()
+                if curr_char == "n" then
+                    value = value .. "\n"
+                elseif curr_char == "t" then
+                    value = value .. "\t"
+                elseif curr_char == "r" then
+                    value = value .. "\r"
+                elseif curr_char == "a" then
+                    value = value .. "\a"
+                elseif curr_char == "b" then
+                    value = value .. "\b"
+                elseif curr_char == "f" then
+                    value = value .. "\f"
+                elseif curr_char == "v" then
+                    value = value .. "\v"
+                elseif curr_char == "\\" then
+                    value = value .. "\\"
+                elseif curr_char == "\"" then
+                    value = value .. "\""
+                elseif curr_char == "\'" then
+                    value = value .. "\'"
+                else
+                    Lexer.error("Unknown espace sequence \"\\"..curr_char.."\" in string")
+                    Lexer.next() -- skip unknown escape sequence to keep consistency for next token
+                    return nil
+                end
+                starting_pos = Lexer.pos+1
+                -- finish string
+            elseif curr_char == opening_quote then
+                value = value .. string.sub(Lexer.code_string,starting_pos,Lexer.pos-1)
+                Lexer.next()
+                return Lexer.Token("STRING",value)
+            end
+                
+            Lexer.next()            
+        end
+    -- [ , multi line strings
+    elseif curr_char == "[" then
+        local equals_signs = 0
+        local closing_equals_signs = 0
+        Lexer.next()
+        curr_char = Lexer.peek()
+        local next_char = curr_char
+        while next_char == "=" do
+            equals_signs = equals_signs + 1
+            next_char = Lexer.peek(equals_signs)
+        end
+        if next_char == "[" then
+            -- If after jumping 0 or more "=" I see
+            -- another "[", I'm at a multiline string
+            for _=1,equals_signs do
+                Lexer.next() -- skip every "="
+            end
+            Lexer.next() -- skip "["
+            local starting_pos = Lexer.pos
+            while true do
+                curr_char = Lexer.peek()
+                local ending_pos = Lexer.pos-1
+                if not curr_char then
+                    Lexer.error("Unterminated string")
+                    return nil
+                elseif curr_char == "]" then
+                    Lexer.next() -- skip "]"
+                    curr_char = Lexer.peek()
+                    next_char = curr_char
+                    while next_char == "=" do
+                        closing_equals_signs = closing_equals_signs + 1
+                        next_char = Lexer.peek(closing_equals_signs)
+                    end
+                    if closing_equals_signs == equals_signs 
+                    and next_char == "]" then
+                        local value = string.sub(Lexer.code_string,starting_pos,ending_pos)
+                        for _=1,equals_signs do
+                            Lexer.next() -- skip "="
+                        end
+                        Lexer.next() -- skip "]"
+                        return Lexer.Token("STRING",value)
+                    else
+                        closing_equals_signs = 0
+                        Lexer.next()
+                    end
+                else
+                    Lexer.next()
+                end
+            end
+
+        else
+            return Lexer.Token("[")
+        end
+
+    -- other numbers (also see numbers starting with ".")
+    elseif is_digit[curr_char] then
+        local starting_pos = Lexer.pos
+        -- first check for Hexadecimal number (obs: this could be a floating point still!)
+        if curr_char == "0" and Lexer.peek(1) == "x" or Lexer.peek(1) == "X" then
+            Lexer.next() -- skip "0"            
+            if not (is_digit[Lexer.peek(1)] or is_hex_alpha[Lexer.peek(1)] or Lexer.peek(1) == ".") then
+                -- once we read 0x or 0X we need at least one hexadecimal digit, 
+                -- otherwise this is a malformed number! 
+                -- Obs: The digit could be after a single ".", so we have to check for that
+                local malformed = string.sub(Lexer.code_string,starting_pos,Lexer.pos)
+                Lexer.error("Malformed number \""..malformed.."\"")
+                return nil
+            end
+
+            Lexer.next() -- skip "x" or "X"
+            -- the tonumber function needs to start from after the "x"/"X"
+            starting_pos = Lexer.pos 
+            curr_char = Lexer.peek()
+            if not (is_digit[curr_char] or is_hex_alpha[curr_char] or 
+            (curr_char=="." and (is_digit[Lexer.peek(1)] or is_hex_alpha[Lexer.peek(1)]))) then
+                -- now we check if there is indeed a digit after ".", otherwise it's a malformed number
+                local malformed = string.sub(Lexer.code_string,starting_pos-2,Lexer.pos)
+                Lexer.error("Malformed number \""..malformed.."\"")
+                return nil
+            end 
+            while is_digit[curr_char] or is_hex_alpha[curr_char] do
+                Lexer.next()
+                curr_char = Lexer.peek()
+            end
+            
+            if curr_char == "." then -- read the floating point part
+                -- Obs: if this is the case, we cannot use tonumber, as it 
+                -- does not work for floating point hexadecimals
+                -- to fix this, we will use a factor of the form 16^(-n) where
+                -- n is the number of digits in the floating part
+                -- by the end, we add the whole part with the decimal part multiplied
+                -- by the factor, and it gives us the correct number
+
+                local whole_part = tonumber(string.sub(Lexer.code_string,starting_pos,Lexer.pos-1)) or 0
+                Lexer.next() -- skip "."
+                curr_char = Lexer.peek()
+                local factor = 1
+                starting_pos = Lexer.pos
+                
+                while is_digit[curr_char] or is_hex_alpha[curr_char] do
+                    Lexer.next()
+                    curr_char = Lexer.peek()
+                    factor = factor/0x10 -- i.e. 16
+                end
+                local floating_part = factor*tonumber(string.sub(Lexer.code_string,starting_pos,Lexer.pos),16)
+
+                return Lexer.Token("NUMBER",whole_part+floating_part)
+            end
+
+            local value = string.sub(Lexer.code_string,starting_pos,Lexer.pos)
+            return Lexer.Token("NUMBER",tonumber(value,16))
+        end
+        -- if we get here, its either an integral or a floating point number,
+        -- we first need to read the part before "." and then try reading the rest
+        while is_digit[curr_char] do -- i.e. read the part before "."
+            Lexer.next()
+            curr_char = Lexer.peek()
+        end 
+        if curr_char == "." then -- read the floating point half
+            Lexer.next() -- skip "."
+            curr_char = Lexer.peek()
+            while is_digit[curr_char] do -- i.e. read the part after "."
+                Lexer.next()
+                curr_char = Lexer.peek()
+            end 
+        end
+        -- there could still be a scientific notation!
+        if curr_char == "e" then
+            -- if the number end with e, we expect + or - and a whole number afterwards
+            -- otherwise, there is a syntax error
+            if not (Lexer.peek(1) == "+" or Lexer.peek(1) == "-") then
+                local malformed = string.sub(Lexer.code_string,starting_pos,Lexer.pos)
+                Lexer.error("Malformed number \""..malformed.."\"")
+                Lexer.next() -- skip "e"
+                return nil
+            end
+            Lexer.next() -- skip "e"
+            Lexer.next() -- skip "+" or "-"
+            curr_char = Lexer.peek()
+            while is_digit[curr_char] do
+                Lexer.next()
+                curr_char = Lexer.peek()
+            end
+        end
+        -- either way we've read a number!
+        local value = string.sub(Lexer.code_string,starting_pos,Lexer.pos-1)
+        return Lexer.Token("NUMBER",tonumber(value))
+    else
+        Lexer.error("Unknown token \"".. Lexer.peek().."\"")
+        Lexer.next() -- skip unknown token
+        return nil
+    end
+end
+
+
+Lexer.test = function(file_name,config)
+    if not Lexer.init(file_name,config) then
+        return
+    end
+    while true do
+        tok = Lexer.get_token()
+        
+        Lexer.print_token(tok)
+        
+        if not tok and Lexer.config.stop_at_error then  
+            break; 
+        end
+
+        if tok and tok.tag == "EOF" then
+            break
+        end
+
+    end
+end
+
+--[[
+
+Analise Sintatica
+
+    Recebe os tokens do lexer
+
+    Se o programa estiver sintaticamente invalido: SYNTAX ERROR
+
+    Se estiver sintaticamente valido, produz uma ARVORE SINTATICA
+    
+        Dois tipos de Arvore:
+            ARVORE CONCRETA: Igual a gramatica
+            ARVORE ABSTRATA: Faz algumas simplificacoes,
+            traduz acucar sintatico, nao se preocupa com
+            todas as virgulas, etc
+
+    
+    Como construir a Arvore dada uma sequencia de tokens?
+
+        Algoritmo de Parser recursivo descendente
+
+    Sintaxe Completa de Lua:
+    
+    chunk ::= block
+
+	block ::= {stat} [retstat]
+
+	stat ::=  `;` | 
+		 varlist `=` explist | 
+		 functioncall | 
+		 label | 
+		 break | 
+		 goto Name | 
+		 do block end | 
+		 while exp do block end | 
+		 repeat block until exp | 
+		 if exp then block {elseif exp then block} [else block] end | 
+		 for Name `=` exp `,` exp [`,` exp] do block end | 
+		 for namelist in explist do block end | 
+		 function funcname funcbody | 
+		 local function Name funcbody | 
+		 global function Name funcbody | 
+		 local attnamelist [`=` explist] | 
+		 global attnamelist [`=` explist] | 
+		 global [attrib] `*` 
+
+	attnamelist ::=  [attrib] Name [attrib] {`,` Name [attrib]}
+
+	attrib ::= `<` Name `>`
+
+	retstat ::= return [explist] [`;`]
+
+	label ::= `::` Name `::`
+
+	funcname ::= Name {`.` Name} [`:` Name]
+
+	varlist ::= var {`,` var}
+
+	var ::=  Name | prefixexp `[` exp `]` | prefixexp `.` Name 
+
+	namelist ::= Name {`,` Name}
+
+	explist ::= exp {`,` exp}
+
+	exp ::=  nil | false | true | Numeral | LiteralString | `...` | functiondef | 
+		 prefixexp | tableconstructor | exp binop exp | unop exp 
+
+	prefixexp ::= var | functioncall | `(` exp `)`
+
+	functioncall ::=  prefixexp args | prefixexp `:` Name args 
+
+	args ::=  `(` [explist] `)` | tableconstructor | LiteralString 
+
+	functiondef ::= function funcbody
+
+	funcbody ::= `(` [parlist] `)` block end
+
+	parlist ::= namelist [`,` varargparam] | varargparam
+
+	varargparam ::= `...` [Name]
+
+	tableconstructor ::= `{` [fieldlist] `}`
+
+	fieldlist ::= field {fieldsep field} [fieldsep]
+
+	field ::= `[` exp `]` `=` exp | Name `=` exp | exp
+
+	fieldsep ::= `,` | `;`
+
+	binop ::=  `+` | `-` | `*` | `/` | `//` | `^` | `%` | 
+		 `&` | `~` | `|` | `>>` | `<<` | `..` | 
+		 `<` | `<=` | `>` | `>=` | `==` | `~=` | 
+		 and | or
+
+	unop ::= `-` | not | `#` | `~`
+
+]]
+
+
+Parser = {curr_tok,binop_precedence}
+
+Parser.error = function(error_msg)
+    print("[PARSER ERROR]")
+    Lexer.error(error_msg) 
+    -- TODO: this is probably wrong
+end
+
+Parser.peek = function(tag)
+    return tag == Parser.curr_tok.tag
+    -- TODO: what about peek_next and peek_next_next?
+end
+
+Parser.advance = function()
+    Parser.curr_tok  = Lexer.get_token()
+    -- TODO: what about next_tok and next_next_tok?
+end
+
+Parser.match = function(tag)
+    if Parser.peek(tag) then
+        Parser.advance()
+        return true
+    else
+        Parser.error("Expected a "..tag..",but got a "..Parser.curr_tok.tag.." instead")
+        return false
+    end
+end
+
+--[[ 
+    Sintaxe sem recursao a esquerda:
+    
+    chunk ::= block
+
+	block ::= {stat} [retstat]
+
+	stat ::=  `;` | 
+		 varlist `=` explist | 
+		 functioncall | 
+		 label | 
+		 break | 
+		 goto Name | 
+		 do block end | 
+		 while exp do block end | 
+		 repeat block until exp | 
+		 if exp then block {elseif exp then block} [else block] end | 
+		 for Name `=` exp `,` exp [`,` exp] do block end | 
+		 for namelist in explist do block end | 
+		 function funcname funcbody | 
+		 local function Name funcbody | 
+		 global function Name funcbody | 
+		 local attnamelist [`=` explist] | 
+		 global attnamelist [`=` explist] | 
+		 global [attrib] `*` 
+
+	attnamelist ::=  [attrib] Name [attrib] {`,` Name [attrib]}
+
+	attrib ::= `<` Name `>`
+
+	retstat ::= return [explist] [`;`]
+
+	label ::= `::` Name `::`
+
+	funcname ::= Name {`.` Name} [`:` Name]
+
+	varlist ::= var {`,` var}
+
+	var ::=  Name | prefixexp `[` exp `]` | prefixexp `.` Name 
+
+	namelist ::= Name {`,` Name}
+
+	explist ::= exp {`,` exp}
+
+	exp ::=  expr_element | expr_element binop exp
+
+    expr_element ::= nil | false | true | Numeral | LiteralString | `...` | functiondef | 
+		 prefixexp | tableconstructor | unop expr_element
+
+	prefixexp ::= var | functioncall | `(` exp `)`
+
+	functioncall ::=  prefixexp args | prefixexp `:` Name args 
+
+	args ::=  `(` [explist] `)` | tableconstructor | LiteralString 
+
+	functiondef ::= function funcbody
+
+	funcbody ::= `(` [parlist] `)` block end
+
+	parlist ::= namelist [`,` varargparam] | varargparam
+
+	varargparam ::= `...` [Name]
+
+	tableconstructor ::= `{` [fieldlist] `}`
+
+	fieldlist ::= field {fieldsep field} [fieldsep]
+
+	field ::= `[` exp `]` `=` exp | Name `=` exp | exp
+
+	fieldsep ::= `,` | `;`
+
+	binop ::=  `+` | `-` | `*` | `/` | `//` | `^` | `%` | 
+		 `&` | `~` | `|` | `>>` | `<<` | `..` | 
+		 `<` | `<=` | `>` | `>=` | `==` | `~=` | 
+		 and | or
+
+	unop ::= `-` | not | `#` | `~`
+
+]]
+
+Parser.fieldlist = function(callback)
+    -- TOOD
+    if callback then callback() end
+    return {tag="Error"}
+end
+
+Parser.funcbody = function(callback)
+    -- TODO
+    if callback then callback() end
+    return {tag="Error"}
+end
+
+Parser.expr_element = function(callback)
+    if Parser.peek("nil") then
+        Parser.advance()
+        if callback then callback() end
+        return {tag="Nil"}
+    elseif Parser.peek("false") then
+        Parser.advance()
+        if callback then callback() end
+        return {tag="False"}
+    elseif Parser.peek("true") then
+        Parser.advance()
+        if callback then callback() end
+        return {tag="True"}
+    elseif Parser.peek("NUMBER") then
+        local val = Parser.curr_tok.val
+        Parser.advance()
+        if callback then callback() end
+        return {tag="Number",val=val}
+    elseif Parser.peek("STRING") then
+        local val = Parser.curr_tok.val
+        Parser.advance()
+        if callback then callback() end
+        return {tag="String",val=val}
+    elseif Parser.peek("...") then
+        Parser.advance()
+        if callback then callback() end
+        return {tag="Elipsis"}
+    elseif Parser.peek("function") then
+        Parser.advance()
+        local funcbody = Parser.funcbody(callback)
+        if callback then callback() end
+        return {tag="Funcdef",funcbody=funcbody}
+    elseif Parser.peek("(") then
+        Parser.advance()
+        local expr = Parser.expr()
+        if not Parser.match(")") then
+            Parser.error("Unclosed parenthesis")
+            if callback then callback() end
+            return {tag="Error"}
+        end
+        return expr
+    -- TODO: prefixexp
+    -- elseif Parser.peek(???) then
+    --     Parser.error("Prefixexp is not yet implemented")
+    --     if callback then callback() end
+    --     return nil
+    elseif Parser.peek("{") then
+        Parser.advance() -- skip {
+        local fieldlist = Parser.fieldlist(callback)
+        if not Parser.match("}") then
+            Parser.error("Unterminated table constructor")
+            if callback then callback() end
+            return {tag="Error"}
+        end
+        return {tag="TableConstructor",fieldlist=fieldlist}
+    else
+        Parser.error("Found a "..(Parser.curr_tok.tag).." where a expression was expected")
+        if callback then callback() end
+        return {tag="Error"}
+    end
+end
+--[[
+.. and ^ are right associative, the rest is left associative
+    expr1 ::= expr2 "or" expr1 | expr2
+    expr2 ::= expr3 "and" expr2 | expr3
+    expr3 ::= expr4 "<"  expr3 | 
+              expr4 "<=" expr3 | 
+              expr4 ">"  expr3 | 
+              expr4 ">=" expr3 | 
+              expr4 "==" expr3 | 
+              expr4 "~=" expr3 | expr4
+    expr4 ::= expr5 "|" expr4 | expr5
+    expr5 ::= expr6 "~" expr5 | expr6
+    expr6 ::= expr7 "&" expr6 | expr7
+    expr7 ::= expr8 "<<" expr7 | expr8 ">>" expr7 | expr8
+    expr8 ::= expr9 ".." expr8 | expr9
+    expr9 ::= expr10 "-" expr9 | expr10 "+" expr9 | expr10
+    expr10 ::= expr11 "*" expr10 | expr11 "/" expr10 | 
+               expr11 "//" expr10 | expr11 "%" expr10 | expr11
+    expr11 ::= "-" expr11 | "not" expr11 | 
+               "#" expr11 | "~" expr11   | expr12 
+    expr12 ::= expr_element "^" expr12 | expr_element
+    expr_element ::= nil | false | true | 
+               Numeral | LiteralString | "..."
+               functiondef | tableconstructor
+
+]]
+Parser.expr12 = function(callback)
+    local e1 = Parser.expr_element(callback)
+    if Parser.peek("^") then
+        Parser.advance() -- skip "..""
+        e2 = Parser.expr12(callback)
+        e1 = {tag="BinExpr",binop="^",e1=e1,e2=e2}
+    end
+    if callback then callback() end
+    return e1
+end
+Parser.expr11 = function(callback)
+    if Parser.peek("-")
+    or Parser.peek("not")
+    or Parser.peek("#")
+    or Parser.peek("~") then
+        Parser.advance()
+        local unop = Parser.curr_tok.tag
+        local e = Parser.expr11(callback)
+        if callback then callback() end
+        return {tag="UnaryExpr",unop=unop,e=e}
+    end
+    if callback then callback() end
+    return Parser.expr12()
+end
+Parser.expr10 = function(callback)
+    local e1 = Parser.expr11(callback)
+    while Parser.peek("*")
+    or    Parser.peek("/") 
+    or    Parser.peek("//") 
+    or    Parser.peek("%") do
+        local binop = Parser.curr_tok.tag
+        Parser.advance() -- skip binop
+        local e2 = Parser.expr11(callback)
+        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+    end
+    if callback then callback() end
+    return e1
+end
+Parser.expr9 = function(callback)
+    local e1 = Parser.expr10(callback)
+    while Parser.peek("+")
+    or    Parser.peek("-") do
+        local binop = Parser.curr_tok.tag
+        Parser.advance() -- skip binop
+        local e2 = Parser.expr10(callback)
+        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+    end
+    if callback then callback() end
+    return e1
+end
+Parser.expr8 = function(callback)
+    local e1 = Parser.expr9(callback)
+    if Parser.peek("..") then
+        Parser.advance() -- skip "..""
+        e2 = Parser.expr8(callback)
+        e1 = {tag="BinExpr",binop="..",e1=e1,e2=e2}
+    end
+    if callback then callback() end
+    return e1
+end
+Parser.expr7 = function(callback)
+    local e1 = Parser.expr8(callback)
+    while Parser.peek("<<") 
+    or    Parser.peek(">>") do
+        local binop = Parser.curr_tok.tag
+        Parser.advance() -- skip binop
+        local e2 = Parser.expr8(callback)
+        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+    end
+    if callback then callback() end
+    return e1
+end
+Parser.expr6 = function(callback)
+    local e1 = Parser.expr7(callback)
+    while Parser.peek("&") do
+        local binop = Parser.curr_tok.tag
+        Parser.advance() -- skip binop
+        local e2 = Parser.expr7(callback)
+        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+    end
+    if callback then callback() end
+    return e1
+end
+Parser.expr5 = function(callback)
+    local e1 = Parser.expr6(callback)
+    while Parser.peek("~") do
+        local binop = Parser.curr_tok.tag
+        Parser.advance() -- skip binop
+        local e2 = Parser.expr6(callback)
+        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+    end
+    if callback then callback() end
+    return e1
+end
+Parser.expr4 = function(callback)
+    local e1 = Parser.expr5(callback)
+    while Parser.peek("|") do
+        local binop = Parser.curr_tok.tag
+        Parser.advance() -- skip binop
+        local e2 = Parser.expr5(callback)
+        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+    end
+    if callback then callback() end
+    return e1
+end
+Parser.expr3 = function(callback)
+    local e1 = Parser.expr4(callback)
+    while Parser.peek(">") 
+    or    Parser.peek(">=")
+    or    Parser.peek("<")
+    or    Parser.peek("<=")
+    or    Parser.peek("==")
+    or    Parser.peek("~=") do
+        local binop = Parser.curr_tok.tag
+        Parser.advance() -- skip binop
+        local e2 = Parser.expr4(callback)
+        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+    end
+    if callback then callback() end
+    return e1
+end
+Parser.expr2 = function(callback)
+    local e1 = Parser.expr3(callback)
+    while Parser.peek("and") do
+        local binop = Parser.curr_tok.tag
+        Parser.advance() -- skip binop
+        local e2 = Parser.expr3(callback)
+        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+    end
+    if callback then callback() end
+    return e1
+end
+Parser.expr = function(callback)
+    local e1 = Parser.expr2(callback)
+    while Parser.peek("or") do
+        local binop = Parser.curr_tok.tag
+        Parser.advance() -- skip binop
+        local e2 = Parser.expr2(callback)
+        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+    end
+    if callback then callback() end
+    return e1
+end
+
+Parser.expr_list = function(callback)
+    local expr_head = Parser.expr(callback)
+    local expr_tail = {tag="Empty"}
+    if Parser.peek(",") then
+        Parser.advance() -- skip ","
+        -- Im using recursion here... but maybe I should use a loop
+        -- depends if I want to nestle on the left or on the right
+        -- TODO: think harder about this
+        expr_tail = Parser.expr_list(callback)
+    end
+    if callback then callback() end
+    return {tag="ExprList",head=expr_head,tail=expr_tail}
+end
+
+Parser.stmt = function(callback)
+    if callback then callback() end
+    return {tag="Stmt",expr=Parser.expr_list(callback)}
+end
+
+Parser.block = function(callback)
+    if callback then callback() end
+    return {tag="Block",stmt=Parser.stmt(callback)}
+end
+
+Parser.chunk = function(callback)
+    if callback then callback() end
+    return {tag="Chunk",block=Parser.block(callback)}
+end
+
+Parser.init = function(file_name,config)
+    Lexer.init(file_name,config)
+    Parser.curr_tok = Lexer.get_token()
+end
+
+Parser.print_ast = function(ast) -- ,identation_level)
+    io.write(ast.tag.."(")
+    if ast.tag == "Funcdef" then
+        io.write(ast.funcbody)
+    elseif ast.tag == "TableConstructor" then
+        io.write(ast.fieldlist)
+    elseif ast.tag == "BinExpr" then
+        io.write(ast.binop)
+        io.write(", ")
+        Parser.print_ast(ast.e1)
+        io.write(", ")
+        Parser.print_ast(ast.e2)
+    elseif ast.tag == "UnaryExpr" then
+        io.write(ast.unop)
+        Parser.print_ast(ast.e)
+    elseif ast.tag == "ExprList" then
+        Parser.print_ast(ast.head)
+        io.write(", ")
+        Parser.print_ast(ast.tail)
+    elseif ast.tag == "Stmt" then
+        Parser.print_ast(ast.expr)
+    elseif ast.tag == "Block" then
+        Parser.print_ast(ast.stmt)
+    elseif ast.tag == "Chunk" then
+        Parser.print_ast(ast.block)
+    elseif ast.tag == "Number" then
+        io.write(ast.val)
+    elseif ast.tag == "String" then
+        io.write("\""..ast.val.."\"")
+    elseif ast.tag == "Nil" then
+        io.write("")
+    else
+        io.write(ast.tag)
+    end
+
+    io.write(")")
+    -- -- TODO: THIS FUNCTION WILL NOT EXIST IN THE FINISHED COMPILER!
+    -- identation_level = identation_level or 0 
+    -- local ident = function() 
+    --     io.write(string.rep(" ",identation_level)) 
+    -- end
+    -- io.write("{\n")
+    -- identation_level = identation_level +1 
+    -- for k,v in pairs(ast) do
+    --     ident()
+    --     io.write(k.."= ")
+    --     if type(v) == "table" then
+    --         Parser.print_ast(v,identation_level+1)            
+    --     else
+    --         io.write(v)
+    --     end
+    --     io.write(",\n")
+    -- end
+    -- identation_level = identation_level - 1
+    -- ident()
+    -- io.write("}")
+end
+
+
+Parser.test = function(file_name,config)
+    -- local callback_state = {
+    --     count=1
+    -- }
+    Parser.init(file_name,config)
+    Parser.print_ast(Parser.chunk(function()
+        -- io.write("[callback "..callback_state.count.."]:")
+        -- callback_state.count = callback_state.count + 1
+        -- io.write(Parser.curr_tok.tag..
+        -- (Parser.curr_tok.val and (", "..Parser.curr_tok.val) or ""))
+        -- print()
+    end))
+end

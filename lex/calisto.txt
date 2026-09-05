@@ -1,0 +1,4612 @@
+============================================================
+============================================================
+starting tests for "calisto.lua"
+74	1	NAME
+Lexer
+74	8	=
+74	10	{
+75	5	NAME
+code_string
+75	16	,
+76	5	NAME
+pos
+76	8	,
+77	5	NAME
+line
+77	9	,
+78	5	NAME
+col
+78	8	,
+79	5	NAME
+start_pos
+79	14	,
+80	5	NAME
+start_line
+80	15	,
+81	5	NAME
+start_col
+81	14	,
+82	5	NAME
+config
+83	1	}
+85	1	NAME
+Lexer
+85	6	.
+85	7	NAME
+init
+85	12	=
+85	14	function
+85	22	(
+85	23	NAME
+file_name
+85	32	,
+85	33	NAME
+config
+85	39	)
+86	5	local
+86	11	NAME
+f
+86	13	=
+86	15	NAME
+io
+86	17	.
+86	18	NAME
+open
+86	22	(
+86	23	NAME
+file_name
+86	32	,
+86	33	STRING
+r
+86	36	)
+87	5	if
+87	8	not
+87	12	NAME
+f
+87	14	then
+88	9	NAME
+print
+88	14	(
+88	15	STRING
+Couldn't open "
+88	33	..
+88	35	NAME
+file_name
+88	44	..
+88	46	STRING
+"
+88	50	)
+89	9	return
+89	16	false
+90	5	end
+91	5	NAME
+Lexer
+91	10	.
+91	11	NAME
+code_string
+91	23	=
+91	25	NAME
+f
+91	26	:
+91	27	NAME
+read
+91	31	(
+91	32	STRING
+*all
+91	38	)
+92	5	NAME
+f
+92	6	:
+92	7	NAME
+close
+92	12	(
+92	13	)
+93	5	NAME
+Lexer
+93	10	.
+93	11	NAME
+pos
+93	15	=
+93	17	NUMBER
+1
+94	5	NAME
+Lexer
+94	10	.
+94	11	NAME
+line
+94	16	=
+94	18	NUMBER
+1
+95	5	NAME
+Lexer
+95	10	.
+95	11	NAME
+col
+95	15	=
+95	17	NUMBER
+1
+96	5	NAME
+Lexer
+96	10	.
+96	11	NAME
+start_pos
+96	21	=
+96	23	NUMBER
+1
+97	5	NAME
+Lexer
+97	10	.
+97	11	NAME
+start_line
+97	22	=
+97	24	NUMBER
+1
+98	5	NAME
+Lexer
+98	10	.
+98	11	NAME
+start_col
+98	21	=
+98	23	NUMBER
+1
+99	5	NAME
+Lexer
+99	10	.
+99	11	NAME
+config
+99	18	=
+99	20	NAME
+config
+99	27	or
+99	30	{
+100	9	NAME
+supress_error_msgs
+100	28	=
+100	30	false
+100	35	,
+101	9	NAME
+stop_at_error
+101	24	=
+101	26	false
+101	31	,
+102	5	}
+104	5	NAME
+is_alpha
+104	14	=
+104	16	{
+104	17	}
+105	5	NAME
+is_alpha
+105	13	[
+105	14	STRING
+a
+105	17	]
+105	19	=
+105	21	true
+105	25	;
+105	26	NAME
+is_alpha
+105	34	[
+105	35	STRING
+b
+105	38	]
+105	40	=
+105	42	true
+105	46	;
+105	47	NAME
+is_alpha
+105	55	[
+105	56	STRING
+c
+105	59	]
+105	61	=
+105	63	true
+105	67	;
+105	68	NAME
+is_alpha
+105	76	[
+105	77	STRING
+d
+105	80	]
+105	82	=
+105	84	true
+105	88	;
+106	5	NAME
+is_alpha
+106	13	[
+106	14	STRING
+e
+106	17	]
+106	19	=
+106	21	true
+106	25	;
+106	26	NAME
+is_alpha
+106	34	[
+106	35	STRING
+f
+106	38	]
+106	40	=
+106	42	true
+106	46	;
+106	47	NAME
+is_alpha
+106	55	[
+106	56	STRING
+g
+106	59	]
+106	61	=
+106	63	true
+106	67	;
+106	68	NAME
+is_alpha
+106	76	[
+106	77	STRING
+h
+106	80	]
+106	82	=
+106	84	true
+106	88	;
+107	5	NAME
+is_alpha
+107	13	[
+107	14	STRING
+i
+107	17	]
+107	19	=
+107	21	true
+107	25	;
+107	26	NAME
+is_alpha
+107	34	[
+107	35	STRING
+j
+107	38	]
+107	40	=
+107	42	true
+107	46	;
+107	47	NAME
+is_alpha
+107	55	[
+107	56	STRING
+k
+107	59	]
+107	61	=
+107	63	true
+107	67	;
+107	68	NAME
+is_alpha
+107	76	[
+107	77	STRING
+l
+107	80	]
+107	82	=
+107	84	true
+107	88	;
+108	5	NAME
+is_alpha
+108	13	[
+108	14	STRING
+m
+108	17	]
+108	19	=
+108	21	true
+108	25	;
+108	26	NAME
+is_alpha
+108	34	[
+108	35	STRING
+n
+108	38	]
+108	40	=
+108	42	true
+108	46	;
+108	47	NAME
+is_alpha
+108	55	[
+108	56	STRING
+o
+108	59	]
+108	61	=
+108	63	true
+108	67	;
+108	68	NAME
+is_alpha
+108	76	[
+108	77	STRING
+p
+108	80	]
+108	82	=
+108	84	true
+108	88	;
+109	5	NAME
+is_alpha
+109	13	[
+109	14	STRING
+q
+109	17	]
+109	19	=
+109	21	true
+109	25	;
+109	26	NAME
+is_alpha
+109	34	[
+109	35	STRING
+r
+109	38	]
+109	40	=
+109	42	true
+109	46	;
+109	47	NAME
+is_alpha
+109	55	[
+109	56	STRING
+s
+109	59	]
+109	61	=
+109	63	true
+109	67	;
+109	68	NAME
+is_alpha
+109	76	[
+109	77	STRING
+t
+109	80	]
+109	82	=
+109	84	true
+109	88	;
+110	5	NAME
+is_alpha
+110	13	[
+110	14	STRING
+u
+110	17	]
+110	19	=
+110	21	true
+110	25	;
+110	26	NAME
+is_alpha
+110	34	[
+110	35	STRING
+v
+110	38	]
+110	40	=
+110	42	true
+110	46	;
+110	47	NAME
+is_alpha
+110	55	[
+110	56	STRING
+w
+110	59	]
+110	61	=
+110	63	true
+110	67	;
+110	68	NAME
+is_alpha
+110	76	[
+110	77	STRING
+x
+110	80	]
+110	82	=
+110	84	true
+110	88	;
+111	5	NAME
+is_alpha
+111	13	[
+111	14	STRING
+y
+111	17	]
+111	19	=
+111	21	true
+111	25	;
+111	26	NAME
+is_alpha
+111	34	[
+111	35	STRING
+z
+111	38	]
+111	40	=
+111	42	true
+111	46	;
+113	5	NAME
+is_alpha
+113	13	[
+113	14	STRING
+A
+113	17	]
+113	19	=
+113	21	true
+113	25	;
+113	26	NAME
+is_alpha
+113	34	[
+113	35	STRING
+B
+113	38	]
+113	40	=
+113	42	true
+113	46	;
+113	47	NAME
+is_alpha
+113	55	[
+113	56	STRING
+C
+113	59	]
+113	61	=
+113	63	true
+113	67	;
+113	68	NAME
+is_alpha
+113	76	[
+113	77	STRING
+D
+113	80	]
+113	82	=
+113	84	true
+113	88	;
+114	5	NAME
+is_alpha
+114	13	[
+114	14	STRING
+E
+114	17	]
+114	19	=
+114	21	true
+114	25	;
+114	26	NAME
+is_alpha
+114	34	[
+114	35	STRING
+F
+114	38	]
+114	40	=
+114	42	true
+114	46	;
+114	47	NAME
+is_alpha
+114	55	[
+114	56	STRING
+G
+114	59	]
+114	61	=
+114	63	true
+114	67	;
+114	68	NAME
+is_alpha
+114	76	[
+114	77	STRING
+H
+114	80	]
+114	82	=
+114	84	true
+114	88	;
+115	5	NAME
+is_alpha
+115	13	[
+115	14	STRING
+I
+115	17	]
+115	19	=
+115	21	true
+115	25	;
+115	26	NAME
+is_alpha
+115	34	[
+115	35	STRING
+J
+115	38	]
+115	40	=
+115	42	true
+115	46	;
+115	47	NAME
+is_alpha
+115	55	[
+115	56	STRING
+K
+115	59	]
+115	61	=
+115	63	true
+115	67	;
+115	68	NAME
+is_alpha
+115	76	[
+115	77	STRING
+L
+115	80	]
+115	82	=
+115	84	true
+115	88	;
+116	5	NAME
+is_alpha
+116	13	[
+116	14	STRING
+M
+116	17	]
+116	19	=
+116	21	true
+116	25	;
+116	26	NAME
+is_alpha
+116	34	[
+116	35	STRING
+N
+116	38	]
+116	40	=
+116	42	true
+116	46	;
+116	47	NAME
+is_alpha
+116	55	[
+116	56	STRING
+O
+116	59	]
+116	61	=
+116	63	true
+116	67	;
+116	68	NAME
+is_alpha
+116	76	[
+116	77	STRING
+P
+116	80	]
+116	82	=
+116	84	true
+116	88	;
+117	5	NAME
+is_alpha
+117	13	[
+117	14	STRING
+Q
+117	17	]
+117	19	=
+117	21	true
+117	25	;
+117	26	NAME
+is_alpha
+117	34	[
+117	35	STRING
+R
+117	38	]
+117	40	=
+117	42	true
+117	46	;
+117	47	NAME
+is_alpha
+117	55	[
+117	56	STRING
+S
+117	59	]
+117	61	=
+117	63	true
+117	67	;
+117	68	NAME
+is_alpha
+117	76	[
+117	77	STRING
+T
+117	80	]
+117	82	=
+117	84	true
+117	88	;
+118	5	NAME
+is_alpha
+118	13	[
+118	14	STRING
+U
+118	17	]
+118	19	=
+118	21	true
+118	25	;
+118	26	NAME
+is_alpha
+118	34	[
+118	35	STRING
+V
+118	38	]
+118	40	=
+118	42	true
+118	46	;
+118	47	NAME
+is_alpha
+118	55	[
+118	56	STRING
+W
+118	59	]
+118	61	=
+118	63	true
+118	67	;
+118	68	NAME
+is_alpha
+118	76	[
+118	77	STRING
+X
+118	80	]
+118	82	=
+118	84	true
+118	88	;
+119	5	NAME
+is_alpha
+119	13	[
+119	14	STRING
+Y
+119	17	]
+119	19	=
+119	21	true
+119	25	;
+119	26	NAME
+is_alpha
+119	34	[
+119	35	STRING
+Z
+119	38	]
+119	40	=
+119	42	true
+119	46	;
+121	5	NAME
+is_digit
+121	14	=
+121	16	{
+121	17	}
+122	5	NAME
+is_digit
+122	13	[
+122	14	STRING
+0
+122	17	]
+122	19	=
+122	21	true
+122	25	;
+122	26	NAME
+is_digit
+122	34	[
+122	35	STRING
+1
+122	38	]
+122	40	=
+122	42	true
+122	46	;
+122	47	NAME
+is_digit
+122	55	[
+122	56	STRING
+2
+122	59	]
+122	61	=
+122	63	true
+122	67	;
+122	68	NAME
+is_digit
+122	76	[
+122	77	STRING
+3
+122	80	]
+122	82	=
+122	84	true
+122	88	;
+123	5	NAME
+is_digit
+123	13	[
+123	14	STRING
+4
+123	17	]
+123	19	=
+123	21	true
+123	25	;
+123	26	NAME
+is_digit
+123	34	[
+123	35	STRING
+5
+123	38	]
+123	40	=
+123	42	true
+123	46	;
+123	47	NAME
+is_digit
+123	55	[
+123	56	STRING
+6
+123	59	]
+123	61	=
+123	63	true
+123	67	;
+123	68	NAME
+is_digit
+123	76	[
+123	77	STRING
+7
+123	80	]
+123	82	=
+123	84	true
+123	88	;
+124	5	NAME
+is_digit
+124	13	[
+124	14	STRING
+8
+124	17	]
+124	19	=
+124	21	true
+124	25	;
+124	26	NAME
+is_digit
+124	34	[
+124	35	STRING
+9
+124	38	]
+124	40	=
+124	42	true
+124	46	;
+126	5	NAME
+is_hex_alpha
+126	18	=
+126	20	{
+126	21	}
+127	5	NAME
+is_hex_alpha
+127	17	[
+127	18	STRING
+a
+127	21	]
+127	23	=
+127	25	true
+127	29	;
+127	30	NAME
+is_hex_alpha
+127	42	[
+127	43	STRING
+A
+127	46	]
+127	48	=
+127	50	true
+127	54	;
+128	5	NAME
+is_hex_alpha
+128	17	[
+128	18	STRING
+b
+128	21	]
+128	23	=
+128	25	true
+128	29	;
+128	30	NAME
+is_hex_alpha
+128	42	[
+128	43	STRING
+B
+128	46	]
+128	48	=
+128	50	true
+128	54	;
+129	5	NAME
+is_hex_alpha
+129	17	[
+129	18	STRING
+c
+129	21	]
+129	23	=
+129	25	true
+129	29	;
+129	30	NAME
+is_hex_alpha
+129	42	[
+129	43	STRING
+C
+129	46	]
+129	48	=
+129	50	true
+129	54	;
+130	5	NAME
+is_hex_alpha
+130	17	[
+130	18	STRING
+d
+130	21	]
+130	23	=
+130	25	true
+130	29	;
+130	30	NAME
+is_hex_alpha
+130	42	[
+130	43	STRING
+D
+130	46	]
+130	48	=
+130	50	true
+130	54	;
+131	5	NAME
+is_hex_alpha
+131	17	[
+131	18	STRING
+e
+131	21	]
+131	23	=
+131	25	true
+131	29	;
+131	30	NAME
+is_hex_alpha
+131	42	[
+131	43	STRING
+E
+131	46	]
+131	48	=
+131	50	true
+131	54	;
+132	5	NAME
+is_hex_alpha
+132	17	[
+132	18	STRING
+f
+132	21	]
+132	23	=
+132	25	true
+132	29	;
+132	30	NAME
+is_hex_alpha
+132	42	[
+132	43	STRING
+F
+132	46	]
+132	48	=
+132	50	true
+132	54	;
+134	5	NAME
+is_keyword
+134	16	=
+134	18	{
+134	19	}
+135	5	NAME
+is_keyword
+135	15	[
+135	16	STRING
+and
+135	21	]
+135	23	=
+135	25	true
+135	29	;
+135	30	NAME
+is_keyword
+135	40	[
+135	41	STRING
+break
+135	48	]
+135	50	=
+135	52	true
+135	56	;
+135	57	NAME
+is_keyword
+135	67	[
+135	68	STRING
+do
+135	72	]
+135	74	=
+135	76	true
+135	80	;
+136	5	NAME
+is_keyword
+136	15	[
+136	16	STRING
+else
+136	22	]
+136	24	=
+136	26	true
+136	30	;
+136	31	NAME
+is_keyword
+136	41	[
+136	42	STRING
+elseif
+136	50	]
+136	52	=
+136	54	true
+136	58	;
+136	59	NAME
+is_keyword
+136	69	[
+136	70	STRING
+end
+136	75	]
+136	77	=
+136	79	true
+136	83	;
+137	5	NAME
+is_keyword
+137	15	[
+137	16	STRING
+false
+137	23	]
+137	25	=
+137	27	true
+137	31	;
+137	32	NAME
+is_keyword
+137	42	[
+137	43	STRING
+for
+137	48	]
+137	50	=
+137	52	true
+137	56	;
+137	57	NAME
+is_keyword
+137	67	[
+137	68	STRING
+function
+137	78	]
+137	80	=
+137	82	true
+137	86	;
+138	5	NAME
+is_keyword
+138	15	[
+138	16	STRING
+global
+138	24	]
+138	26	=
+138	28	true
+138	32	;
+138	33	NAME
+is_keyword
+138	43	[
+138	44	STRING
+goto
+138	50	]
+138	52	=
+138	54	true
+138	58	;
+138	59	NAME
+is_keyword
+138	69	[
+138	70	STRING
+if
+138	74	]
+138	76	=
+138	78	true
+138	82	;
+139	5	NAME
+is_keyword
+139	15	[
+139	16	STRING
+in
+139	20	]
+139	22	=
+139	24	true
+139	28	;
+139	29	NAME
+is_keyword
+139	39	[
+139	40	STRING
+local
+139	47	]
+139	49	=
+139	51	true
+139	55	;
+139	56	NAME
+is_keyword
+139	66	[
+139	67	STRING
+nil
+139	72	]
+139	74	=
+139	76	true
+139	80	;
+140	5	NAME
+is_keyword
+140	15	[
+140	16	STRING
+not
+140	21	]
+140	23	=
+140	25	true
+140	29	;
+140	30	NAME
+is_keyword
+140	40	[
+140	41	STRING
+or
+140	45	]
+140	47	=
+140	49	true
+140	53	;
+140	54	NAME
+is_keyword
+140	64	[
+140	65	STRING
+repeat
+140	73	]
+140	75	=
+140	77	true
+140	81	;
+141	5	NAME
+is_keyword
+141	15	[
+141	16	STRING
+return
+141	24	]
+141	26	=
+141	28	true
+141	32	;
+141	33	NAME
+is_keyword
+141	43	[
+141	44	STRING
+then
+141	50	]
+141	52	=
+141	54	true
+141	58	;
+141	59	NAME
+is_keyword
+141	69	[
+141	70	STRING
+true
+141	76	]
+141	78	=
+141	80	true
+141	84	;
+142	5	NAME
+is_keyword
+142	15	[
+142	16	STRING
+until
+142	23	]
+142	25	=
+142	27	true
+142	31	;
+142	32	NAME
+is_keyword
+142	42	[
+142	43	STRING
+while
+142	50	]
+142	52	=
+142	54	true
+142	58	;
+144	5	return
+144	12	true
+145	1	end
+147	1	NAME
+Lexer
+147	6	.
+147	7	NAME
+peek
+147	12	=
+147	14	function
+147	22	(
+147	23	NAME
+n
+147	24	)
+148	5	NAME
+n
+148	7	=
+148	9	NAME
+n
+148	11	or
+148	14	NUMBER
+0
+149	5	if
+149	8	NAME
+Lexer
+149	13	.
+149	14	NAME
+pos
+149	17	+
+149	18	NAME
+n
+149	20	>
+149	22	#
+149	23	NAME
+Lexer
+149	28	.
+149	29	NAME
+code_string
+149	41	then
+150	9	return
+150	16	nil
+151	5	end
+152	5	return
+152	12	NAME
+string
+152	18	.
+152	19	NAME
+sub
+152	22	(
+152	23	NAME
+Lexer
+152	28	.
+152	29	NAME
+code_string
+152	41	,
+152	43	NAME
+Lexer
+152	48	.
+152	49	NAME
+pos
+152	52	+
+152	53	NAME
+n
+152	55	,
+152	57	NAME
+Lexer
+152	62	.
+152	63	NAME
+pos
+152	66	+
+152	67	NAME
+n
+152	69	)
+153	1	end
+155	1	NAME
+Lexer
+155	6	.
+155	7	NAME
+print_token
+155	19	=
+155	21	function
+155	29	(
+155	30	NAME
+tok
+155	33	)
+156	5	if
+156	8	not
+156	12	NAME
+tok
+156	16	then
+157	9	NAME
+print
+157	14	(
+157	15	NAME
+Lexer
+157	20	.
+157	21	NAME
+start_line
+157	31	,
+157	32	NAME
+Lexer
+157	37	.
+157	38	NAME
+start_col
+157	47	)
+158	9	return
+159	5	end
+160	5	NAME
+print
+160	10	(
+160	11	NAME
+Lexer
+160	16	.
+160	17	NAME
+start_line
+160	27	,
+160	28	NAME
+Lexer
+160	33	.
+160	34	NAME
+start_col
+160	43	,
+160	44	NAME
+tok
+160	47	.
+160	48	NAME
+tag
+160	51	)
+161	5	if
+161	8	NAME
+tok
+161	11	.
+161	12	NAME
+val
+161	16	then
+162	9	NAME
+print
+162	14	(
+162	15	NAME
+tok
+162	18	.
+162	19	NAME
+val
+162	22	)
+163	5	end
+164	1	end
+166	1	NAME
+Lexer
+166	6	.
+166	7	NAME
+next
+166	12	=
+166	14	function
+166	22	(
+166	23	)
+167	5	if
+167	8	NAME
+Lexer
+167	13	.
+167	14	NAME
+peek
+167	18	(
+167	19	)
+167	21	==
+167	24	STRING
+
+
+167	29	then
+168	9	NAME
+Lexer
+168	14	.
+168	15	NAME
+line
+168	20	=
+168	22	NAME
+Lexer
+168	27	.
+168	28	NAME
+line
+168	32	+
+168	33	NUMBER
+1
+169	9	NAME
+Lexer
+169	14	.
+169	15	NAME
+col
+169	19	=
+169	21	NUMBER
+1
+170	5	else
+171	9	NAME
+Lexer
+171	14	.
+171	15	NAME
+col
+171	19	=
+171	21	NAME
+Lexer
+171	26	.
+171	27	NAME
+col
+171	30	+
+171	31	NUMBER
+1
+172	5	end
+173	5	NAME
+Lexer
+173	10	.
+173	11	NAME
+pos
+173	15	=
+173	17	NAME
+Lexer
+173	22	.
+173	23	NAME
+pos
+173	26	+
+173	27	NUMBER
+1
+174	1	end
+176	1	NAME
+Lexer
+176	6	.
+176	7	NAME
+get_text_at_line
+176	24	=
+176	26	function
+176	34	(
+176	35	NAME
+line
+176	39	)
+177	5	local
+177	11	NAME
+skip_line
+177	21	=
+177	23	NAME
+string
+177	29	.
+177	30	NAME
+gmatch
+177	36	(
+177	37	NAME
+Lexer
+177	42	.
+177	43	NAME
+code_string
+177	54	,
+177	55	STRING
+[^
+]*
+177	63	)
+178	5	local
+178	11	NAME
+text
+179	5	for
+179	9	NAME
+_
+179	10	=
+179	11	NUMBER
+1
+179	12	,
+179	13	NAME
+line
+179	18	do
+180	9	NAME
+text
+180	14	=
+180	16	NAME
+skip_line
+180	25	(
+180	26	)
+181	5	end
+182	5	return
+182	12	NAME
+text
+183	1	end
+185	1	NAME
+Lexer
+185	6	.
+185	7	NAME
+error
+185	13	=
+185	15	function
+185	23	(
+185	24	NAME
+err_msg
+185	31	)
+186	5	if
+186	8	NAME
+Lexer
+186	13	.
+186	14	NAME
+config
+186	20	.
+186	21	NAME
+supress_error_msgs
+186	40	then
+186	45	return
+186	51	;
+186	53	end
+187	5	NAME
+print
+187	10	(
+187	11	STRING
+[SYNTAX ERROR] 
+187	28	..
+187	30	NAME
+err_msg
+187	38	..
+187	40	STRING
+ at line 
+187	51	..
+187	54	NAME
+Lexer
+187	59	.
+187	60	NAME
+start_line
+187	70	)
+204	5	local
+204	11	NAME
+err_line
+204	20	=
+204	22	NAME
+Lexer
+204	27	.
+204	28	NAME
+get_text_at_line
+204	44	(
+204	45	NAME
+Lexer
+204	50	.
+204	51	NAME
+start_line
+204	61	)
+205	5	NAME
+print
+205	10	(
+205	11	STRING
+near 
+205	18	..
+205	20	NAME
+err_line
+205	28	)
+206	5	NAME
+io
+206	7	.
+206	8	NAME
+write
+206	13	(
+206	14	STRING
+     
+206	21	)
+207	5	for
+207	9	NAME
+_
+207	10	=
+207	11	NUMBER
+1
+207	12	,
+207	13	(
+207	14	NAME
+Lexer
+207	19	.
+207	20	NAME
+start_col
+207	29	-
+207	30	NUMBER
+1
+207	31	)
+207	33	do
+208	9	NAME
+io
+208	11	.
+208	12	NAME
+write
+208	17	(
+208	18	STRING
+ 
+208	21	)
+209	5	end
+210	5	NAME
+print
+210	10	(
+210	11	STRING
+^
+210	14	)
+211	1	end
+213	1	NAME
+Lexer
+213	6	.
+213	7	NAME
+Token
+213	13	=
+213	15	function
+213	23	(
+213	24	NAME
+tag
+213	27	,
+213	28	NAME
+val
+213	31	)
+214	5	return
+214	12	{
+214	13	NAME
+tag
+214	16	=
+214	17	NAME
+tag
+214	20	,
+214	21	NAME
+val
+214	24	=
+214	25	NAME
+val
+214	28	}
+215	1	end
+217	1	NAME
+Lexer
+217	6	.
+217	7	NAME
+skip_multi_line_comments
+217	32	=
+217	34	function
+217	42	(
+217	43	NAME
+equals_signs
+217	55	)
+223	5	while
+223	11	NAME
+Lexer
+223	16	.
+223	17	NAME
+peek
+223	21	(
+223	22	)
+223	24	~=
+223	25	=
+223	27	STRING
+]
+223	31	do
+224	9	NAME
+Lexer
+224	14	.
+224	15	NAME
+next
+224	19	(
+224	20	)
+225	9	if
+225	12	NAME
+Lexer
+225	17	.
+225	18	NAME
+peek
+225	22	(
+225	23	)
+225	25	==
+225	28	nil
+225	32	then
+226	13	return
+227	9	end
+228	5	end
+229	5	NAME
+Lexer
+229	10	.
+229	11	NAME
+next
+229	15	(
+229	16	)
+232	5	local
+232	11	NAME
+closing_equals_signs
+232	32	=
+232	34	NUMBER
+0
+233	5	while
+233	11	NAME
+Lexer
+233	16	.
+233	17	NAME
+peek
+233	21	(
+233	22	)
+233	24	==
+233	27	STRING
+=
+233	31	do
+234	9	NAME
+closing_equals_signs
+234	30	=
+234	32	NAME
+closing_equals_signs
+234	53	+
+234	55	NUMBER
+1
+235	9	NAME
+Lexer
+235	14	.
+235	15	NAME
+next
+235	19	(
+235	20	)
+236	5	end
+237	5	if
+237	8	(
+237	9	NAME
+closing_equals_signs
+237	30	==
+237	33	NAME
+equals_signs
+237	45	)
+237	47	and
+237	51	NAME
+Lexer
+237	56	.
+237	57	NAME
+peek
+237	61	(
+237	62	)
+237	64	==
+237	67	STRING
+]
+237	71	then
+238	9	NAME
+Lexer
+238	14	.
+238	15	NAME
+next
+238	19	(
+238	20	)
+238	21	;
+239	5	else
+240	9	NAME
+Lexer
+240	14	.
+240	15	NAME
+skip_multi_line_comments
+240	39	(
+240	40	NAME
+equals_signs
+240	52	)
+241	5	end
+242	1	end
+244	1	NAME
+Lexer
+244	6	.
+244	7	NAME
+get_token
+244	17	=
+244	19	function
+244	27	(
+244	28	)
+245	5	NAME
+Lexer
+245	10	.
+245	11	NAME
+start_col
+245	21	=
+245	23	NAME
+Lexer
+245	28	.
+245	29	NAME
+col
+246	5	NAME
+Lexer
+246	10	.
+246	11	NAME
+start_line
+246	22	=
+246	24	NAME
+Lexer
+246	29	.
+246	30	NAME
+line
+247	5	NAME
+Lexer
+247	10	.
+247	11	NAME
+start_pos
+247	21	=
+247	23	NAME
+Lexer
+247	28	.
+247	29	NAME
+pos
+251	5	local
+251	11	NAME
+curr_char
+251	21	=
+251	23	NAME
+Lexer
+251	28	.
+251	29	NAME
+peek
+251	33	(
+251	34	)
+253	5	if
+253	8	NAME
+curr_char
+253	18	==
+253	21	nil
+253	25	then
+254	9	return
+254	16	NAME
+Lexer
+254	21	.
+254	22	NAME
+Token
+254	27	(
+254	28	STRING
+EOF
+254	33	)
+256	5	elseif
+256	12	NAME
+curr_char
+256	22	==
+256	25	STRING
++
+256	29	then
+257	9	NAME
+Lexer
+257	14	.
+257	15	NAME
+next
+257	19	(
+257	20	)
+258	9	return
+258	16	NAME
+Lexer
+258	21	.
+258	22	NAME
+Token
+258	27	(
+258	28	STRING
++
+258	31	)
+260	5	elseif
+260	12	NAME
+curr_char
+260	22	==
+260	25	STRING
+*
+260	29	then
+261	9	NAME
+Lexer
+261	14	.
+261	15	NAME
+next
+261	19	(
+261	20	)
+262	9	return
+262	16	NAME
+Lexer
+262	21	.
+262	22	NAME
+Token
+262	27	(
+262	28	STRING
+*
+262	31	)
+264	5	elseif
+264	12	NAME
+curr_char
+264	22	==
+264	25	STRING
+%
+264	29	then
+265	9	NAME
+Lexer
+265	14	.
+265	15	NAME
+next
+265	19	(
+265	20	)
+266	9	return
+266	16	NAME
+Lexer
+266	21	.
+266	22	NAME
+Token
+266	27	(
+266	28	STRING
+%
+266	31	)
+268	5	elseif
+268	12	NAME
+curr_char
+268	22	==
+268	25	STRING
+^
+268	29	then
+269	9	NAME
+Lexer
+269	14	.
+269	15	NAME
+next
+269	19	(
+269	20	)
+270	9	return
+270	16	NAME
+Lexer
+270	21	.
+270	22	NAME
+Token
+270	27	(
+270	28	STRING
+^
+270	31	)
+272	5	elseif
+272	12	NAME
+curr_char
+272	22	==
+272	25	STRING
+#
+272	29	then
+273	9	NAME
+Lexer
+273	14	.
+273	15	NAME
+next
+273	19	(
+273	20	)
+274	9	return
+274	16	NAME
+Lexer
+274	21	.
+274	22	NAME
+Token
+274	27	(
+274	28	STRING
+#
+274	31	)
+276	5	elseif
+276	12	NAME
+curr_char
+276	22	==
+276	25	STRING
+&
+276	29	then
+277	9	NAME
+Lexer
+277	14	.
+277	15	NAME
+next
+277	19	(
+277	20	)
+278	9	return
+278	16	NAME
+Lexer
+278	21	.
+278	22	NAME
+Token
+278	27	(
+278	28	STRING
+&
+278	31	)
+280	5	elseif
+280	12	NAME
+curr_char
+280	22	==
+280	25	STRING
+|
+280	29	then
+281	9	NAME
+Lexer
+281	14	.
+281	15	NAME
+next
+281	19	(
+281	20	)
+282	9	return
+282	16	NAME
+Lexer
+282	21	.
+282	22	NAME
+Token
+282	27	(
+282	28	STRING
+|
+282	31	)
+284	5	elseif
+284	12	NAME
+curr_char
+284	22	==
+284	25	STRING
+(
+284	29	then
+285	9	NAME
+Lexer
+285	14	.
+285	15	NAME
+next
+285	19	(
+285	20	)
+286	9	return
+286	16	NAME
+Lexer
+286	21	.
+286	22	NAME
+Token
+286	27	(
+286	28	STRING
+(
+286	31	)
+288	5	elseif
+288	12	NAME
+curr_char
+288	22	==
+288	25	STRING
+)
+288	29	then
+289	9	NAME
+Lexer
+289	14	.
+289	15	NAME
+next
+289	19	(
+289	20	)
+290	9	return
+290	16	NAME
+Lexer
+290	21	.
+290	22	NAME
+Token
+290	27	(
+290	28	STRING
+)
+290	31	)
+292	5	elseif
+292	12	NAME
+curr_char
+292	22	==
+292	25	STRING
+{
+292	29	then
+293	9	NAME
+Lexer
+293	14	.
+293	15	NAME
+next
+293	19	(
+293	20	)
+294	9	return
+294	16	NAME
+Lexer
+294	21	.
+294	22	NAME
+Token
+294	27	(
+294	28	STRING
+{
+294	31	)
+296	5	elseif
+296	12	NAME
+curr_char
+296	22	==
+296	25	STRING
+}
+296	29	then
+297	9	NAME
+Lexer
+297	14	.
+297	15	NAME
+next
+297	19	(
+297	20	)
+298	9	return
+298	16	NAME
+Lexer
+298	21	.
+298	22	NAME
+Token
+298	27	(
+298	28	STRING
+}
+298	31	)
+300	5	elseif
+300	12	NAME
+curr_char
+300	22	==
+300	25	STRING
+]
+300	29	then
+301	9	NAME
+Lexer
+301	14	.
+301	15	NAME
+next
+301	19	(
+301	20	)
+302	9	return
+302	16	NAME
+Lexer
+302	21	.
+302	22	NAME
+Token
+302	27	(
+302	28	STRING
+]
+302	31	)
+304	5	elseif
+304	12	NAME
+curr_char
+304	22	==
+304	25	STRING
+;
+304	29	then
+305	9	NAME
+Lexer
+305	14	.
+305	15	NAME
+next
+305	19	(
+305	20	)
+306	9	return
+306	16	NAME
+Lexer
+306	21	.
+306	22	NAME
+Token
+306	27	(
+306	28	STRING
+;
+306	31	)
+308	5	elseif
+308	12	NAME
+curr_char
+308	22	==
+308	25	STRING
+,
+308	29	then
+309	9	NAME
+Lexer
+309	14	.
+309	15	NAME
+next
+309	19	(
+309	20	)
+310	9	return
+310	16	NAME
+Lexer
+310	21	.
+310	22	NAME
+Token
+310	27	(
+310	28	STRING
+,
+310	31	)
+313	5	elseif
+313	12	NAME
+curr_char
+313	22	==
+313	25	STRING
+:
+313	29	then
+314	9	NAME
+Lexer
+314	14	.
+314	15	NAME
+next
+314	19	(
+314	20	)
+315	9	if
+315	12	NAME
+Lexer
+315	17	.
+315	18	NAME
+peek
+315	22	(
+315	23	)
+315	25	==
+315	28	STRING
+:
+315	32	then
+316	13	NAME
+Lexer
+316	18	.
+316	19	NAME
+next
+316	23	(
+316	24	)
+317	13	return
+317	20	NAME
+Lexer
+317	25	.
+317	26	NAME
+Token
+317	31	(
+317	32	STRING
+::
+317	36	)
+318	9	else
+319	13	return
+319	20	NAME
+Lexer
+319	25	.
+319	26	NAME
+Token
+319	31	(
+319	32	STRING
+:
+319	35	)
+320	9	end
+323	5	elseif
+323	12	NAME
+curr_char
+323	22	==
+323	25	STRING
+/
+323	29	then
+324	9	NAME
+Lexer
+324	14	.
+324	15	NAME
+next
+324	19	(
+324	20	)
+325	9	if
+325	12	NAME
+Lexer
+325	17	.
+325	18	NAME
+peek
+325	22	(
+325	23	)
+325	25	==
+325	28	STRING
+/
+325	32	then
+326	13	NAME
+Lexer
+326	18	.
+326	19	NAME
+next
+326	23	(
+326	24	)
+327	13	return
+327	20	NAME
+Lexer
+327	25	.
+327	26	NAME
+Token
+327	31	(
+327	32	STRING
+//
+327	36	)
+328	9	else
+329	13	return
+329	20	NAME
+Lexer
+329	25	.
+329	26	NAME
+Token
+329	31	(
+329	32	STRING
+/
+329	35	)
+330	9	end
+333	5	elseif
+333	12	NAME
+curr_char
+333	22	==
+333	25	STRING
+~
+333	29	then
+334	9	NAME
+Lexer
+334	14	.
+334	15	NAME
+next
+334	19	(
+334	20	)
+335	9	if
+335	12	NAME
+Lexer
+335	17	.
+335	18	NAME
+peek
+335	22	(
+335	23	)
+335	25	==
+335	28	STRING
+=
+335	32	then
+336	13	return
+336	20	NAME
+Lexer
+336	25	.
+336	26	NAME
+Token
+336	31	(
+336	32	STRING
+~=
+336	36	)
+337	9	else
+338	13	return
+338	20	NAME
+Lexer
+338	25	.
+338	26	NAME
+Token
+338	31	(
+338	32	STRING
+~
+338	35	)
+339	9	end
+342	5	elseif
+342	12	NAME
+curr_char
+342	22	==
+342	25	STRING
+=
+342	29	then
+343	9	NAME
+Lexer
+343	14	.
+343	15	NAME
+next
+343	19	(
+343	20	)
+344	9	if
+344	12	NAME
+Lexer
+344	17	.
+344	18	NAME
+peek
+344	22	(
+344	23	)
+344	25	==
+344	28	STRING
+=
+344	32	then
+345	13	NAME
+Lexer
+345	18	.
+345	19	NAME
+next
+345	23	(
+345	24	)
+346	13	return
+346	20	NAME
+Lexer
+346	25	.
+346	26	NAME
+Token
+346	31	(
+346	32	STRING
+==
+346	36	)
+347	9	else
+348	13	return
+348	20	NAME
+Lexer
+348	25	.
+348	26	NAME
+Token
+348	31	(
+348	32	STRING
+=
+348	35	)
+349	9	end
+352	5	elseif
+352	12	NAME
+curr_char
+352	22	==
+352	25	STRING
+<
+352	29	then
+353	9	NAME
+Lexer
+353	14	.
+353	15	NAME
+next
+353	19	(
+353	20	)
+354	9	NAME
+curr_char
+354	19	=
+354	21	NAME
+Lexer
+354	26	.
+354	27	NAME
+peek
+354	31	(
+354	32	)
+355	9	if
+355	12	NAME
+curr_char
+355	22	==
+355	25	STRING
+<
+355	29	then
+356	13	NAME
+Lexer
+356	18	.
+356	19	NAME
+next
+356	23	(
+356	24	)
+357	13	return
+357	20	NAME
+Lexer
+357	25	.
+357	26	NAME
+Token
+357	31	(
+357	32	STRING
+<<
+357	36	)
+358	9	elseif
+358	16	NAME
+curr_char
+358	26	==
+358	29	STRING
+=
+358	33	then
+359	13	NAME
+Lexer
+359	18	.
+359	19	NAME
+next
+359	23	(
+359	24	)
+360	13	return
+360	20	NAME
+Lexer
+360	25	.
+360	26	NAME
+Token
+360	31	(
+360	32	STRING
+<=
+360	36	)
+361	9	else
+362	13	return
+362	20	NAME
+Lexer
+362	25	.
+362	26	NAME
+Token
+362	31	(
+362	32	STRING
+<
+362	35	)
+363	9	end
+366	5	elseif
+366	12	NAME
+curr_char
+366	22	==
+366	25	STRING
+>
+366	29	then
+367	9	NAME
+Lexer
+367	14	.
+367	15	NAME
+next
+367	19	(
+367	20	)
+368	9	NAME
+curr_char
+368	19	=
+368	21	NAME
+Lexer
+368	26	.
+368	27	NAME
+peek
+368	31	(
+368	32	)
+369	9	if
+369	12	NAME
+curr_char
+369	22	==
+369	25	STRING
+>
+369	29	then
+370	13	NAME
+Lexer
+370	18	.
+370	19	NAME
+next
+370	23	(
+370	24	)
+371	13	return
+371	20	NAME
+Lexer
+371	25	.
+371	26	NAME
+Token
+371	31	(
+371	32	STRING
+>>
+371	36	)
+372	9	elseif
+372	16	NAME
+curr_char
+372	26	==
+372	29	STRING
+=
+372	33	then
+373	13	NAME
+Lexer
+373	18	.
+373	19	NAME
+next
+373	23	(
+373	24	)
+374	13	return
+374	20	NAME
+Lexer
+374	25	.
+374	26	NAME
+Token
+374	31	(
+374	32	STRING
+>=
+374	36	)
+375	9	else
+376	13	return
+376	20	NAME
+Lexer
+376	25	.
+376	26	NAME
+Token
+376	31	(
+376	32	STRING
+>
+376	35	)
+377	9	end
+380	5	elseif
+380	12	NAME
+Lexer
+380	17	.
+380	18	NAME
+peek
+380	22	(
+380	23	)
+380	25	==
+380	28	STRING
+.
+380	32	then
+381	9	local
+381	15	NAME
+starting_pos
+381	28	=
+381	30	NAME
+Lexer
+381	35	.
+381	36	NAME
+pos
+382	9	NAME
+Lexer
+382	14	.
+382	15	NAME
+next
+382	19	(
+382	20	)
+383	9	NAME
+curr_char
+383	19	=
+383	21	NAME
+Lexer
+383	26	.
+383	27	NAME
+peek
+383	31	(
+383	32	)
+384	9	if
+384	12	NAME
+curr_char
+384	22	==
+384	25	STRING
+.
+384	29	then
+385	13	NAME
+Lexer
+385	18	.
+385	19	NAME
+next
+385	23	(
+385	24	)
+386	13	if
+386	16	NAME
+Lexer
+386	21	.
+386	22	NAME
+peek
+386	26	(
+386	27	)
+386	29	==
+386	32	STRING
+.
+386	36	then
+387	17	NAME
+Lexer
+387	22	.
+387	23	NAME
+next
+387	27	(
+387	28	)
+388	17	return
+388	24	NAME
+Lexer
+388	29	.
+388	30	NAME
+Token
+388	35	(
+388	36	STRING
+...
+388	41	)
+389	13	else
+390	17	return
+390	24	NAME
+Lexer
+390	29	.
+390	30	NAME
+Token
+390	35	(
+390	36	STRING
+..
+390	40	)
+391	13	end
+392	9	elseif
+392	16	NAME
+is_digit
+392	24	[
+392	25	NAME
+curr_char
+392	34	]
+392	36	then
+393	13	NAME
+Lexer
+393	18	.
+393	19	NAME
+next
+393	23	(
+393	24	)
+394	13	NAME
+curr_char
+394	23	=
+394	25	NAME
+Lexer
+394	30	.
+394	31	NAME
+peek
+394	35	(
+394	36	)
+395	13	while
+395	19	NAME
+is_digit
+395	27	[
+395	28	NAME
+curr_char
+395	37	]
+395	39	do
+396	17	NAME
+Lexer
+396	22	.
+396	23	NAME
+next
+396	27	(
+396	28	)
+397	17	NAME
+curr_char
+397	27	=
+397	29	NAME
+Lexer
+397	34	.
+397	35	NAME
+peek
+397	39	(
+397	40	)
+398	13	end
+399	13	local
+399	19	NAME
+value
+399	25	=
+399	27	NAME
+string
+399	33	.
+399	34	NAME
+sub
+399	37	(
+399	38	NAME
+Lexer
+399	43	.
+399	44	NAME
+code_string
+399	55	,
+399	56	NAME
+starting_pos
+399	68	,
+399	69	NAME
+Lexer
+399	74	.
+399	75	NAME
+pos
+399	78	)
+400	13	return
+400	20	NAME
+Lexer
+400	25	.
+400	26	NAME
+Token
+400	31	(
+400	32	STRING
+NUMBER
+400	40	,
+400	41	NAME
+tonumber
+400	49	(
+400	50	NAME
+value
+400	55	)
+400	56	)
+401	9	else
+402	13	return
+402	20	NAME
+Lexer
+402	25	.
+402	26	NAME
+Token
+402	31	(
+402	32	STRING
+.
+402	35	)
+403	9	end
+406	5	elseif
+406	12	NAME
+curr_char
+406	22	==
+406	25	STRING
+ 
+407	9	or
+407	12	NAME
+curr_char
+407	22	==
+407	25	STRING
+	
+408	9	or
+408	12	NAME
+curr_char
+408	22	==
+408	25	STRING
+
+409	9	or
+409	12	NAME
+curr_char
+409	22	==
+409	25	STRING
+
+
+409	30	then
+410	9	NAME
+Lexer
+410	14	.
+410	15	NAME
+next
+410	19	(
+410	20	)
+411	9	NAME
+curr_char
+411	19	=
+411	21	NAME
+Lexer
+411	26	.
+411	27	NAME
+peek
+411	31	(
+411	32	)
+412	9	while
+412	15	NAME
+curr_char
+412	25	==
+412	28	STRING
+ 
+412	32	or
+413	15	NAME
+curr_char
+413	25	==
+413	28	STRING
+	
+413	33	or
+414	15	NAME
+curr_char
+414	25	==
+414	28	STRING
+
+414	33	or
+415	15	NAME
+curr_char
+415	25	==
+415	28	STRING
+
+
+415	33	do
+416	13	NAME
+Lexer
+416	18	.
+416	19	NAME
+next
+416	23	(
+416	24	)
+417	13	NAME
+curr_char
+417	23	=
+417	25	NAME
+Lexer
+417	30	.
+417	31	NAME
+peek
+417	35	(
+417	36	)
+418	9	end
+420	9	return
+420	16	NAME
+Lexer
+420	21	.
+420	22	NAME
+get_token
+420	31	(
+420	32	)
+423	5	elseif
+423	12	NAME
+curr_char
+423	22	==
+423	25	STRING
+-
+423	29	then
+424	9	NAME
+Lexer
+424	14	.
+424	15	NAME
+next
+424	19	(
+424	20	)
+425	9	if
+425	12	NAME
+Lexer
+425	17	.
+425	18	NAME
+peek
+425	22	(
+425	23	)
+425	25	==
+425	28	STRING
+-
+425	32	then
+426	13	NAME
+Lexer
+426	18	.
+426	19	NAME
+next
+426	23	(
+426	24	)
+427	13	if
+427	16	NAME
+Lexer
+427	21	.
+427	22	NAME
+peek
+427	26	(
+427	27	)
+427	29	==
+427	32	STRING
+[
+427	36	then
+428	17	NAME
+Lexer
+428	22	.
+428	23	NAME
+next
+428	27	(
+428	28	)
+429	17	local
+429	23	NAME
+equals_signs
+429	36	=
+429	38	NUMBER
+0
+430	17	while
+430	23	NAME
+Lexer
+430	28	.
+430	29	NAME
+peek
+430	33	(
+430	34	)
+430	36	==
+430	39	STRING
+=
+430	43	do
+431	21	NAME
+equals_signs
+431	34	=
+431	36	NAME
+equals_signs
+431	49	+
+431	51	NUMBER
+1
+432	21	NAME
+Lexer
+432	26	.
+432	27	NAME
+next
+432	31	(
+432	32	)
+433	17	end
+434	17	if
+434	20	NAME
+Lexer
+434	25	.
+434	26	NAME
+peek
+434	30	(
+434	31	)
+434	33	==
+434	36	STRING
+[
+434	40	then
+435	21	NAME
+Lexer
+435	26	.
+435	27	NAME
+skip_multi_line_comments
+435	51	(
+435	52	NAME
+equals_signs
+435	64	)
+436	21	return
+436	28	NAME
+Lexer
+436	33	.
+436	34	NAME
+get_token
+436	43	(
+436	44	)
+437	17	end
+438	13	end
+439	13	while
+439	19	NAME
+Lexer
+439	24	.
+439	25	NAME
+peek
+439	29	(
+439	30	)
+439	32	~=
+439	33	=
+439	35	STRING
+
+
+439	40	and
+439	44	NAME
+Lexer
+439	49	.
+439	50	NAME
+peek
+439	54	(
+439	55	)
+439	57	~=
+439	58	=
+439	60	nil
+439	64	do
+440	17	NAME
+Lexer
+440	22	.
+440	23	NAME
+next
+440	27	(
+440	28	)
+441	13	end
+442	13	NAME
+Lexer
+442	18	.
+442	19	NAME
+next
+442	23	(
+442	24	)
+443	13	return
+443	20	NAME
+Lexer
+443	25	.
+443	26	NAME
+get_token
+443	35	(
+443	36	)
+444	9	else
+445	13	return
+445	20	NAME
+Lexer
+445	25	.
+445	26	NAME
+Token
+445	31	(
+445	32	STRING
+-
+445	35	)
+446	9	end
+449	5	elseif
+449	12	NAME
+is_alpha
+449	20	[
+449	21	NAME
+curr_char
+449	30	]
+449	32	or
+449	35	NAME
+curr_char
+449	45	==
+449	48	STRING
+_
+449	52	then
+450	9	local
+450	15	NAME
+starting_pos
+450	28	=
+450	30	NAME
+Lexer
+450	35	.
+450	36	NAME
+pos
+451	9	NAME
+curr_char
+451	19	=
+451	21	NAME
+Lexer
+451	26	.
+451	27	NAME
+peek
+451	31	(
+451	32	)
+452	9	while
+452	15	NAME
+is_alpha
+452	23	[
+452	24	NAME
+curr_char
+452	33	]
+452	35	or
+452	38	NAME
+curr_char
+452	48	==
+452	51	STRING
+_
+452	55	or
+452	58	NAME
+is_digit
+452	66	[
+452	67	NAME
+curr_char
+452	76	]
+452	78	do
+453	13	NAME
+Lexer
+453	18	.
+453	19	NAME
+next
+453	23	(
+453	24	)
+454	13	NAME
+curr_char
+454	23	=
+454	25	NAME
+Lexer
+454	30	.
+454	31	NAME
+peek
+454	35	(
+454	36	)
+455	9	end
+456	9	local
+456	15	NAME
+value
+456	21	=
+456	23	NAME
+string
+456	29	.
+456	30	NAME
+sub
+456	33	(
+456	34	NAME
+Lexer
+456	39	.
+456	40	NAME
+code_string
+456	51	,
+456	52	NAME
+starting_pos
+456	64	,
+456	65	NAME
+Lexer
+456	70	.
+456	71	NAME
+pos
+456	74	-
+456	75	NUMBER
+1
+456	76	)
+457	9	if
+457	12	NAME
+is_keyword
+457	22	[
+457	23	NAME
+value
+457	28	]
+457	30	then
+458	13	return
+458	20	NAME
+Lexer
+458	25	.
+458	26	NAME
+Token
+458	31	(
+458	32	NAME
+value
+458	37	)
+459	9	end
+460	9	return
+460	16	NAME
+Lexer
+460	21	.
+460	22	NAME
+Token
+460	27	(
+460	28	STRING
+NAME
+460	34	,
+460	35	NAME
+value
+460	40	)
+463	5	elseif
+463	12	NAME
+curr_char
+463	22	==
+463	25	STRING
+"
+463	30	or
+463	33	NAME
+curr_char
+463	43	==
+463	46	STRING
+'
+463	51	then
+464	9	local
+464	15	NAME
+opening_quote
+464	29	=
+464	31	NAME
+curr_char
+465	9	NAME
+Lexer
+465	14	.
+465	15	NAME
+next
+465	19	(
+465	20	)
+466	9	local
+466	15	NAME
+value
+466	21	=
+466	23	STRING
+
+467	9	local
+467	15	NAME
+starting_pos
+467	28	=
+467	30	NAME
+Lexer
+467	35	.
+467	36	NAME
+pos
+468	9	while
+468	15	true
+468	20	do
+469	13	NAME
+curr_char
+469	23	=
+469	25	NAME
+Lexer
+469	30	.
+469	31	NAME
+peek
+469	35	(
+469	36	)
+471	13	if
+471	16	NAME
+curr_char
+471	26	==
+471	29	nil
+471	33	or
+471	36	NAME
+curr_char
+471	46	==
+471	49	STRING
+
+
+471	54	then
+472	17	NAME
+Lexer
+472	22	.
+472	23	NAME
+error
+472	28	(
+472	29	STRING
+Unterminated string
+472	50	)
+473	17	NAME
+Lexer
+473	22	.
+473	23	NAME
+next
+473	27	(
+473	28	)
+475	17	return
+475	24	nil
+477	13	elseif
+477	20	NAME
+curr_char
+477	30	==
+477	33	STRING
+\
+477	38	then
+478	17	NAME
+value
+478	23	=
+478	25	NAME
+value
+478	31	..
+478	34	NAME
+string
+478	40	.
+478	41	NAME
+sub
+478	44	(
+478	45	NAME
+Lexer
+478	50	.
+478	51	NAME
+code_string
+478	62	,
+478	63	NAME
+starting_pos
+478	75	,
+478	76	NAME
+Lexer
+478	81	.
+478	82	NAME
+pos
+478	85	-
+478	86	NUMBER
+1
+478	87	)
+479	17	NAME
+Lexer
+479	22	.
+479	23	NAME
+next
+479	27	(
+479	28	)
+480	17	NAME
+curr_char
+480	27	=
+480	29	NAME
+Lexer
+480	34	.
+480	35	NAME
+peek
+480	39	(
+480	40	)
+481	17	if
+481	20	NAME
+curr_char
+481	30	==
+481	33	STRING
+n
+481	37	then
+482	21	NAME
+value
+482	27	=
+482	29	NAME
+value
+482	35	..
+482	38	STRING
+
+
+483	17	elseif
+483	24	NAME
+curr_char
+483	34	==
+483	37	STRING
+t
+483	41	then
+484	21	NAME
+value
+484	27	=
+484	29	NAME
+value
+484	35	..
+484	38	STRING
+	
+485	17	elseif
+485	24	NAME
+curr_char
+485	34	==
+485	37	STRING
+r
+485	41	then
+486	21	NAME
+value
+486	27	=
+486	29	NAME
+value
+486	35	..
+486	38	STRING
+
+487	17	elseif
+487	24	NAME
+curr_char
+487	34	==
+487	37	STRING
+a
+487	41	then
+488	21	NAME
+value
+488	27	=
+488	29	NAME
+value
+488	35	..
+488	38	STRING
+
+489	17	elseif
+489	24	NAME
+curr_char
+489	34	==
+489	37	STRING
+b
+489	41	then
+490	21	NAME
+value
+490	27	=
+490	29	NAME
+value
+490	35	..
+490	38	STRING
+
+491	17	elseif
+491	24	NAME
+curr_char
+491	34	==
+491	37	STRING
+f
+491	41	then
+492	21	NAME
+value
+492	27	=
+492	29	NAME
+value
+492	35	..
+492	38	STRING
+
+493	17	elseif
+493	24	NAME
+curr_char
+493	34	==
+493	37	STRING
+v
+493	41	then
+494	21	NAME
+value
+494	27	=
+494	29	NAME
+value
+494	35	..
+494	38	STRING
+
+495	17	elseif
+495	24	NAME
+curr_char
+495	34	==
+495	37	STRING
+\
+495	42	then
+496	21	NAME
+value
+496	27	=
+496	29	NAME
+value
+496	35	..
+496	38	STRING
+\
+497	17	elseif
+497	24	NAME
+curr_char
+497	34	==
+497	37	STRING
+"
+497	42	then
+498	21	NAME
+value
+498	27	=
+498	29	NAME
+value
+498	35	..
+498	38	STRING
+"
+499	17	elseif
+499	24	NAME
+curr_char
+499	34	==
+499	37	STRING
+'
+499	42	then
+500	21	NAME
+value
+500	27	=
+500	29	NAME
+value
+500	35	..
+500	38	STRING
+'
+501	17	else
+502	21	NAME
+Lexer
+502	26	.
+502	27	NAME
+error
+502	32	(
+502	33	STRING
+Unknown espace sequence "\
+502	63	..
+502	65	NAME
+curr_char
+502	74	..
+502	76	STRING
+" in string
+502	90	)
+503	21	NAME
+Lexer
+503	26	.
+503	27	NAME
+next
+503	31	(
+503	32	)
+504	21	return
+504	28	nil
+505	17	end
+506	17	NAME
+starting_pos
+506	30	=
+506	32	NAME
+Lexer
+506	37	.
+506	38	NAME
+pos
+506	41	+
+506	42	NUMBER
+1
+508	13	elseif
+508	20	NAME
+curr_char
+508	30	==
+508	33	NAME
+opening_quote
+508	47	then
+509	17	NAME
+value
+509	23	=
+509	25	NAME
+value
+509	31	..
+509	34	NAME
+string
+509	40	.
+509	41	NAME
+sub
+509	44	(
+509	45	NAME
+Lexer
+509	50	.
+509	51	NAME
+code_string
+509	62	,
+509	63	NAME
+starting_pos
+509	75	,
+509	76	NAME
+Lexer
+509	81	.
+509	82	NAME
+pos
+509	85	-
+509	86	NUMBER
+1
+509	87	)
+510	17	NAME
+Lexer
+510	22	.
+510	23	NAME
+next
+510	27	(
+510	28	)
+511	17	return
+511	24	NAME
+Lexer
+511	29	.
+511	30	NAME
+Token
+511	35	(
+511	36	STRING
+STRING
+511	44	,
+511	45	NAME
+value
+511	50	)
+512	13	end
+514	13	NAME
+Lexer
+514	18	.
+514	19	NAME
+next
+514	23	(
+514	24	)
+515	9	end
+517	5	elseif
+517	12	NAME
+curr_char
+517	22	==
+517	25	STRING
+[
+517	29	then
+518	9	local
+518	15	NAME
+equals_signs
+518	28	=
+518	30	NUMBER
+0
+519	9	local
+519	15	NAME
+closing_equals_signs
+519	36	=
+519	38	NUMBER
+0
+520	9	NAME
+Lexer
+520	14	.
+520	15	NAME
+next
+520	19	(
+520	20	)
+521	9	NAME
+curr_char
+521	19	=
+521	21	NAME
+Lexer
+521	26	.
+521	27	NAME
+peek
+521	31	(
+521	32	)
+522	9	local
+522	15	NAME
+next_char
+522	25	=
+522	27	NAME
+curr_char
+523	9	while
+523	15	NAME
+next_char
+523	25	==
+523	28	STRING
+=
+523	32	do
+524	13	NAME
+equals_signs
+524	26	=
+524	28	NAME
+equals_signs
+524	41	+
+524	43	NUMBER
+1
+525	13	NAME
+next_char
+525	23	=
+525	25	NAME
+Lexer
+525	30	.
+525	31	NAME
+peek
+525	35	(
+525	36	NAME
+equals_signs
+525	48	)
+526	9	end
+527	9	if
+527	12	NAME
+next_char
+527	22	==
+527	25	STRING
+[
+527	29	then
+530	13	for
+530	17	NAME
+_
+530	18	=
+530	19	NUMBER
+1
+530	20	,
+530	21	NAME
+equals_signs
+530	34	do
+531	17	NAME
+Lexer
+531	22	.
+531	23	NAME
+next
+531	27	(
+531	28	)
+532	13	end
+533	13	NAME
+Lexer
+533	18	.
+533	19	NAME
+next
+533	23	(
+533	24	)
+534	13	local
+534	19	NAME
+starting_pos
+534	32	=
+534	34	NAME
+Lexer
+534	39	.
+534	40	NAME
+pos
+535	13	while
+535	19	true
+535	24	do
+536	17	NAME
+curr_char
+536	27	=
+536	29	NAME
+Lexer
+536	34	.
+536	35	NAME
+peek
+536	39	(
+536	40	)
+537	17	local
+537	23	NAME
+ending_pos
+537	34	=
+537	36	NAME
+Lexer
+537	41	.
+537	42	NAME
+pos
+537	45	-
+537	46	NUMBER
+1
+538	17	if
+538	20	not
+538	24	NAME
+curr_char
+538	34	then
+539	21	NAME
+Lexer
+539	26	.
+539	27	NAME
+error
+539	32	(
+539	33	STRING
+Unterminated string
+539	54	)
+540	21	return
+540	28	nil
+541	17	elseif
+541	24	NAME
+curr_char
+541	34	==
+541	37	STRING
+]
+541	41	then
+542	21	NAME
+Lexer
+542	26	.
+542	27	NAME
+next
+542	31	(
+542	32	)
+543	21	NAME
+curr_char
+543	31	=
+543	33	NAME
+Lexer
+543	38	.
+543	39	NAME
+peek
+543	43	(
+543	44	)
+544	21	NAME
+next_char
+544	31	=
+544	33	NAME
+curr_char
+545	21	while
+545	27	NAME
+next_char
+545	37	==
+545	40	STRING
+=
+545	44	do
+546	25	NAME
+closing_equals_signs
+546	46	=
+546	48	NAME
+closing_equals_signs
+546	69	+
+546	71	NUMBER
+1
+547	25	NAME
+next_char
+547	35	=
+547	37	NAME
+Lexer
+547	42	.
+547	43	NAME
+peek
+547	47	(
+547	48	NAME
+closing_equals_signs
+547	68	)
+548	21	end
+549	21	if
+549	24	NAME
+closing_equals_signs
+549	45	==
+549	48	NAME
+equals_signs
+550	21	and
+550	25	NAME
+next_char
+550	35	==
+550	38	STRING
+]
+550	42	then
+551	25	local
+551	31	NAME
+value
+551	37	=
+551	39	NAME
+string
+551	45	.
+551	46	NAME
+sub
+551	49	(
+551	50	NAME
+Lexer
+551	55	.
+551	56	NAME
+code_string
+551	67	,
+551	68	NAME
+starting_pos
+551	80	,
+551	81	NAME
+ending_pos
+551	91	)
+552	25	for
+552	29	NAME
+_
+552	30	=
+552	31	NUMBER
+1
+552	32	,
+552	33	NAME
+equals_signs
+552	46	do
+553	29	NAME
+Lexer
+553	34	.
+553	35	NAME
+next
+553	39	(
+553	40	)
+554	25	end
+555	25	NAME
+Lexer
+555	30	.
+555	31	NAME
+next
+555	35	(
+555	36	)
+556	25	return
+556	32	NAME
+Lexer
+556	37	.
+556	38	NAME
+Token
+556	43	(
+556	44	STRING
+STRING
+556	52	,
+556	53	NAME
+value
+556	58	)
+557	21	else
+558	25	NAME
+closing_equals_signs
+558	46	=
+558	48	NUMBER
+0
+559	25	NAME
+Lexer
+559	30	.
+559	31	NAME
+next
+559	35	(
+559	36	)
+560	21	end
+561	17	else
+562	21	NAME
+Lexer
+562	26	.
+562	27	NAME
+next
+562	31	(
+562	32	)
+563	17	end
+564	13	end
+566	9	else
+567	13	return
+567	20	NAME
+Lexer
+567	25	.
+567	26	NAME
+Token
+567	31	(
+567	32	STRING
+[
+567	35	)
+568	9	end
+571	5	elseif
+571	12	NAME
+is_digit
+571	20	[
+571	21	NAME
+curr_char
+571	30	]
+571	32	then
+572	9	local
+572	15	NAME
+starting_pos
+572	28	=
+572	30	NAME
+Lexer
+572	35	.
+572	36	NAME
+pos
+574	9	if
+574	12	NAME
+curr_char
+574	22	==
+574	25	STRING
+0
+574	29	and
+574	33	NAME
+Lexer
+574	38	.
+574	39	NAME
+peek
+574	43	(
+574	44	NUMBER
+1
+574	45	)
+574	47	==
+574	50	STRING
+x
+574	54	or
+574	57	NAME
+Lexer
+574	62	.
+574	63	NAME
+peek
+574	67	(
+574	68	NUMBER
+1
+574	69	)
+574	71	==
+574	74	STRING
+X
+574	78	then
+575	13	NAME
+Lexer
+575	18	.
+575	19	NAME
+next
+575	23	(
+575	24	)
+576	13	if
+576	16	not
+576	20	(
+576	21	NAME
+is_digit
+576	29	[
+576	30	NAME
+Lexer
+576	35	.
+576	36	NAME
+peek
+576	40	(
+576	41	NUMBER
+1
+576	42	)
+576	43	]
+576	45	or
+576	48	NAME
+is_hex_alpha
+576	60	[
+576	61	NAME
+Lexer
+576	66	.
+576	67	NAME
+peek
+576	71	(
+576	72	NUMBER
+1
+576	73	)
+576	74	]
+576	76	or
+576	79	NAME
+Lexer
+576	84	.
+576	85	NAME
+peek
+576	89	(
+576	90	NUMBER
+1
+576	91	)
+576	93	==
+576	96	STRING
+.
+576	99	)
+576	101	then
+580	17	local
+580	23	NAME
+malformed
+580	33	=
+580	35	NAME
+string
+580	41	.
+580	42	NAME
+sub
+580	45	(
+580	46	NAME
+Lexer
+580	51	.
+580	52	NAME
+code_string
+580	63	,
+580	64	NAME
+starting_pos
+580	76	,
+580	77	NAME
+Lexer
+580	82	.
+580	83	NAME
+pos
+580	86	)
+581	17	NAME
+Lexer
+581	22	.
+581	23	NAME
+error
+581	28	(
+581	29	STRING
+Malformed number "
+581	50	..
+581	52	NAME
+malformed
+581	61	..
+581	63	STRING
+"
+581	67	)
+582	17	return
+582	24	nil
+583	13	end
+585	13	NAME
+Lexer
+585	18	.
+585	19	NAME
+next
+585	23	(
+585	24	)
+587	13	NAME
+starting_pos
+587	26	=
+587	28	NAME
+Lexer
+587	33	.
+587	34	NAME
+pos
+588	13	NAME
+curr_char
+588	23	=
+588	25	NAME
+Lexer
+588	30	.
+588	31	NAME
+peek
+588	35	(
+588	36	)
+589	13	if
+589	16	not
+589	20	(
+589	21	NAME
+is_digit
+589	29	[
+589	30	NAME
+curr_char
+589	39	]
+589	41	or
+589	44	NAME
+is_hex_alpha
+589	56	[
+589	57	NAME
+curr_char
+589	66	]
+589	68	or
+590	13	(
+590	14	NAME
+curr_char
+590	23	==
+590	25	STRING
+.
+590	29	and
+590	33	(
+590	34	NAME
+is_digit
+590	42	[
+590	43	NAME
+Lexer
+590	48	.
+590	49	NAME
+peek
+590	53	(
+590	54	NUMBER
+1
+590	55	)
+590	56	]
+590	58	or
+590	61	NAME
+is_hex_alpha
+590	73	[
+590	74	NAME
+Lexer
+590	79	.
+590	80	NAME
+peek
+590	84	(
+590	85	NUMBER
+1
+590	86	)
+590	87	]
+590	88	)
+590	89	)
+590	90	)
+590	92	then
+592	17	local
+592	23	NAME
+malformed
+592	33	=
+592	35	NAME
+string
+592	41	.
+592	42	NAME
+sub
+592	45	(
+592	46	NAME
+Lexer
+592	51	.
+592	52	NAME
+code_string
+592	63	,
+592	64	NAME
+starting_pos
+592	76	-
+592	77	NUMBER
+2
+592	78	,
+592	79	NAME
+Lexer
+592	84	.
+592	85	NAME
+pos
+592	88	)
+593	17	NAME
+Lexer
+593	22	.
+593	23	NAME
+error
+593	28	(
+593	29	STRING
+Malformed number "
+593	50	..
+593	52	NAME
+malformed
+593	61	..
+593	63	STRING
+"
+593	67	)
+594	17	return
+594	24	nil
+595	13	end
+596	13	while
+596	19	NAME
+is_digit
+596	27	[
+596	28	NAME
+curr_char
+596	37	]
+596	39	or
+596	42	NAME
+is_hex_alpha
+596	54	[
+596	55	NAME
+curr_char
+596	64	]
+596	66	do
+597	17	NAME
+Lexer
+597	22	.
+597	23	NAME
+next
+597	27	(
+597	28	)
+598	17	NAME
+curr_char
+598	27	=
+598	29	NAME
+Lexer
+598	34	.
+598	35	NAME
+peek
+598	39	(
+598	40	)
+599	13	end
+601	13	if
+601	16	NAME
+curr_char
+601	26	==
+601	29	STRING
+.
+601	33	then
+609	17	local
+609	23	NAME
+whole_part
+609	34	=
+609	36	NAME
+tonumber
+609	44	(
+609	45	NAME
+string
+609	51	.
+609	52	NAME
+sub
+609	55	(
+609	56	NAME
+Lexer
+609	61	.
+609	62	NAME
+code_string
+609	73	,
+609	74	NAME
+starting_pos
+609	86	,
+609	87	NAME
+Lexer
+609	92	.
+609	93	NAME
+pos
+609	96	-
+609	97	NUMBER
+1
+609	98	)
+609	99	)
+609	101	or
+609	104	NUMBER
+0
+610	17	NAME
+Lexer
+610	22	.
+610	23	NAME
+next
+610	27	(
+610	28	)
+611	17	NAME
+curr_char
+611	27	=
+611	29	NAME
+Lexer
+611	34	.
+611	35	NAME
+peek
+611	39	(
+611	40	)
+612	17	local
+612	23	NAME
+factor
+612	30	=
+612	32	NUMBER
+1
+613	17	NAME
+starting_pos
+613	30	=
+613	32	NAME
+Lexer
+613	37	.
+613	38	NAME
+pos
+615	17	while
+615	23	NAME
+is_digit
+615	31	[
+615	32	NAME
+curr_char
+615	41	]
+615	43	or
+615	46	NAME
+is_hex_alpha
+615	58	[
+615	59	NAME
+curr_char
+615	68	]
+615	70	do
+616	21	NAME
+Lexer
+616	26	.
+616	27	NAME
+next
+616	31	(
+616	32	)
+617	21	NAME
+curr_char
+617	31	=
+617	33	NAME
+Lexer
+617	38	.
+617	39	NAME
+peek
+617	43	(
+617	44	)
+618	21	NAME
+factor
+618	28	=
+618	30	NAME
+factor
+618	36	/
+618	37	NUMBER
+16
+619	17	end
+620	17	local
+620	23	NAME
+floating_part
+620	37	=
+620	39	NAME
+factor
+620	45	*
+620	46	NAME
+tonumber
+620	54	(
+620	55	NAME
+string
+620	61	.
+620	62	NAME
+sub
+620	65	(
+620	66	NAME
+Lexer
+620	71	.
+620	72	NAME
+code_string
+620	83	,
+620	84	NAME
+starting_pos
+620	96	,
+620	97	NAME
+Lexer
+620	102	.
+620	103	NAME
+pos
+620	106	)
+620	107	,
+620	108	NUMBER
+16
+620	110	)
+622	17	return
+622	24	NAME
+Lexer
+622	29	.
+622	30	NAME
+Token
+622	35	(
+622	36	STRING
+NUMBER
+622	44	,
+622	45	NAME
+whole_part
+622	55	+
+622	56	NAME
+floating_part
+622	69	)
+623	13	end
+625	13	local
+625	19	NAME
+value
+625	25	=
+625	27	NAME
+string
+625	33	.
+625	34	NAME
+sub
+625	37	(
+625	38	NAME
+Lexer
+625	43	.
+625	44	NAME
+code_string
+625	55	,
+625	56	NAME
+starting_pos
+625	68	,
+625	69	NAME
+Lexer
+625	74	.
+625	75	NAME
+pos
+625	78	)
+626	13	return
+626	20	NAME
+Lexer
+626	25	.
+626	26	NAME
+Token
+626	31	(
+626	32	STRING
+NUMBER
+626	40	,
+626	41	NAME
+tonumber
+626	49	(
+626	50	NAME
+value
+626	55	,
+626	56	NUMBER
+16
+626	58	)
+626	59	)
+627	9	end
+630	9	while
+630	15	NAME
+is_digit
+630	23	[
+630	24	NAME
+curr_char
+630	33	]
+630	35	do
+631	13	NAME
+Lexer
+631	18	.
+631	19	NAME
+next
+631	23	(
+631	24	)
+632	13	NAME
+curr_char
+632	23	=
+632	25	NAME
+Lexer
+632	30	.
+632	31	NAME
+peek
+632	35	(
+632	36	)
+633	9	end
+634	9	if
+634	12	NAME
+curr_char
+634	22	==
+634	25	STRING
+.
+634	29	then
+635	13	NAME
+Lexer
+635	18	.
+635	19	NAME
+next
+635	23	(
+635	24	)
+636	13	NAME
+curr_char
+636	23	=
+636	25	NAME
+Lexer
+636	30	.
+636	31	NAME
+peek
+636	35	(
+636	36	)
+637	13	while
+637	19	NAME
+is_digit
+637	27	[
+637	28	NAME
+curr_char
+637	37	]
+637	39	do
+638	17	NAME
+Lexer
+638	22	.
+638	23	NAME
+next
+638	27	(
+638	28	)
+639	17	NAME
+curr_char
+639	27	=
+639	29	NAME
+Lexer
+639	34	.
+639	35	NAME
+peek
+639	39	(
+639	40	)
+640	13	end
+641	9	end
+643	9	if
+643	12	NAME
+curr_char
+643	22	==
+643	25	STRING
+e
+643	29	then
+646	13	if
+646	16	not
+646	20	(
+646	21	NAME
+Lexer
+646	26	.
+646	27	NAME
+peek
+646	31	(
+646	32	NUMBER
+1
+646	33	)
+646	35	==
+646	38	STRING
++
+646	42	or
+646	45	NAME
+Lexer
+646	50	.
+646	51	NAME
+peek
+646	55	(
+646	56	NUMBER
+1
+646	57	)
+646	59	==
+646	62	STRING
+-
+646	65	)
+646	67	then
+647	17	local
+647	23	NAME
+malformed
+647	33	=
+647	35	NAME
+string
+647	41	.
+647	42	NAME
+sub
+647	45	(
+647	46	NAME
+Lexer
+647	51	.
+647	52	NAME
+code_string
+647	63	,
+647	64	NAME
+starting_pos
+647	76	,
+647	77	NAME
+Lexer
+647	82	.
+647	83	NAME
+pos
+647	86	)
+648	17	NAME
+Lexer
+648	22	.
+648	23	NAME
+error
+648	28	(
+648	29	STRING
+Malformed number "
+648	50	..
+648	52	NAME
+malformed
+648	61	..
+648	63	STRING
+"
+648	67	)
+649	17	NAME
+Lexer
+649	22	.
+649	23	NAME
+next
+649	27	(
+649	28	)
+650	17	return
+650	24	nil
+651	13	end
+652	13	NAME
+Lexer
+652	18	.
+652	19	NAME
+next
+652	23	(
+652	24	)
+653	13	NAME
+Lexer
+653	18	.
+653	19	NAME
+next
+653	23	(
+653	24	)
+654	13	NAME
+curr_char
+654	23	=
+654	25	NAME
+Lexer
+654	30	.
+654	31	NAME
+peek
+654	35	(
+654	36	)
+655	13	while
+655	19	NAME
+is_digit
+655	27	[
+655	28	NAME
+curr_char
+655	37	]
+655	39	do
+656	17	NAME
+Lexer
+656	22	.
+656	23	NAME
+next
+656	27	(
+656	28	)
+657	17	NAME
+curr_char
+657	27	=
+657	29	NAME
+Lexer
+657	34	.
+657	35	NAME
+peek
+657	39	(
+657	40	)
+658	13	end
+659	9	end
+661	9	local
+661	15	NAME
+value
+661	21	=
+661	23	NAME
+string
+661	29	.
+661	30	NAME
+sub
+661	33	(
+661	34	NAME
+Lexer
+661	39	.
+661	40	NAME
+code_string
+661	51	,
+661	52	NAME
+starting_pos
+661	64	,
+661	65	NAME
+Lexer
+661	70	.
+661	71	NAME
+pos
+661	74	-
+661	75	NUMBER
+1
+661	76	)
+662	9	return
+662	16	NAME
+Lexer
+662	21	.
+662	22	NAME
+Token
+662	27	(
+662	28	STRING
+NUMBER
+662	36	,
+662	37	NAME
+tonumber
+662	45	(
+662	46	NAME
+value
+662	51	)
+662	52	)
+663	5	else
+664	9	NAME
+Lexer
+664	14	.
+664	15	NAME
+error
+664	20	(
+664	21	STRING
+Unknown token "
+664	39	..
+664	42	NAME
+Lexer
+664	47	.
+664	48	NAME
+peek
+664	52	(
+664	53	)
+664	54	..
+664	56	STRING
+"
+664	60	)
+665	9	NAME
+Lexer
+665	14	.
+665	15	NAME
+next
+665	19	(
+665	20	)
+666	9	return
+666	16	nil
+667	5	end
+668	1	end
+670	1	NAME
+Lexer
+670	6	.
+670	7	NAME
+test
+670	12	=
+670	14	function
+670	22	(
+670	23	NAME
+file_name
+670	32	,
+670	33	NAME
+config
+670	39	)
+671	5	if
+671	8	not
+671	12	NAME
+Lexer
+671	17	.
+671	18	NAME
+init
+671	22	(
+671	23	NAME
+file_name
+671	32	,
+671	33	NAME
+config
+671	39	)
+671	41	then
+672	9	return
+673	5	end
+674	5	while
+674	11	true
+674	16	do
+675	9	::
+675	11	NAME
+continue_test
+675	24	::
+676	9	NAME
+tok
+676	13	=
+676	15	NAME
+Lexer
+676	20	.
+676	21	NAME
+get_token
+676	30	(
+676	31	)
+678	9	NAME
+Lexer
+678	14	.
+678	15	NAME
+print_token
+678	26	(
+678	27	NAME
+tok
+678	30	)
+680	9	if
+680	12	not
+680	16	NAME
+tok
+680	20	and
+680	24	NAME
+Lexer
+680	29	.
+680	30	NAME
+config
+680	36	.
+680	37	NAME
+stop_at_error
+680	51	then
+681	13	break
+681	18	;
+682	9	end
+684	9	if
+684	12	NAME
+tok
+684	16	and
+684	20	NAME
+tok
+684	23	.
+684	24	NAME
+tag
+684	28	==
+684	31	STRING
+EOF
+684	37	then
+685	13	break
+686	9	end
+688	5	end
+689	1	end
+790	1	EOF
+
+
+
+

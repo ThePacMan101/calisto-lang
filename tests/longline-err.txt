@@ -1,0 +1,9 @@
+aaaaaaaaaaaaaaaaa$ = 10000000000000000000000000000000000000000000000000000
+aaaaaaaaaaaaaaaaaaaaaaaaaaa$ = 100000000000000000000000000000
+aaaaaaaaaaaaaaaaaaaaaaaaa$ = 100000000000000000000000000000000000000000000000000000000000000000000000000
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$ = 10
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$ = 10
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$ = 10
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$ = 100000000000000000000000000000000000000000000000000000000000000000000000000
+  $for i in pairs(1,3) do if x then write(10) end end ; x = $*9+10000 ; while true do print(x);print(x); end for i=0,10 do print("ok") end; k = 0x. y = ".
+--^ error                                             error ^                                                                               error ^     ^ error
