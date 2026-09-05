@@ -10,4 +10,16 @@ a,b = 1,2
 _ = [[
 
 ]]
+id = function(x) return x end
+_ = [[
+
+]]
+foo = function(...names) return names[i] end
+_ = [[
+
+]]
+bar = function(x,...) return x end
+_ = [[
+
+]]
 return x+y;

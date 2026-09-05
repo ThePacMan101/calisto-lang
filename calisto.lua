@@ -846,9 +846,9 @@ end
 AST.Elipsis = function()
     return {tag="Elipsis"}
 end
-AST.FunctionDef = function(funcbody)
+AST.FuncDef = function(parlist,body)
     return {tag="FuncDef",
-    funcbody=funcbody}
+    parlist=parlist,body=body}
 end
 AST.BinExpr = function(binop,e1,e2)
     return {tag="BinExpr",
@@ -889,12 +889,26 @@ AST.Chunk = function(block)
     return {tag="Chunk",
     block=block}
 end
+AST.Params = function(name_list,vararg)
+    return {tag="Params",
+    name_list=name_list,vararg=vararg}
+end
+AST.NameList = function(head,tail)
+    return {tag="NameList",
+    head=head,tail=tail}
+end
+AST.VarArgParam = function(name)
+    return {tag="VarArgParam",
+    name=name}
+end
 
 AST.print = function(ast)
     if ast == nil then io.write("ERROR") return end
     io.write(ast.tag.."(")
     if ast.tag == "FuncDef" then
-        io.write(ast.funcbody)
+        AST.print(ast.parlist)
+        io.write(", ")
+        AST.print(ast.body)
     elseif ast.tag == "TableConstructor" then
         io.write(ast.fieldlist)
     elseif ast.tag == "BinExpr" then
@@ -960,6 +974,18 @@ AST.print = function(ast)
         AST.print(ast.var_list)
         io.write(", ")
         AST.print(ast.expr_list)
+    elseif ast.tag == "Params" then
+        AST.print(ast.name_list)
+        io.write(", ")
+        AST.print(ast.vararg)
+    elseif ast.tag == "NameList" then
+        AST.print(ast.head)
+        io.write(", ")
+        AST.print(ast.tail)
+    elseif ast.tag == "VarArgParam" then
+        AST.print(ast.name)
+    elseif ast.tag == "Error" then
+        io.write("")
     else
         io.write(ast.tag)
     end
@@ -967,7 +993,7 @@ AST.print = function(ast)
     io.write(")")
 end
 
-Parser = {curr_tok,binop_precedence}
+Parser = {curr_tok,next_tok}
 
 Parser.error = function(error_msg)
     print("[PARSER ERROR]")
@@ -977,12 +1003,15 @@ end
 
 Parser.peek = function(tag)
     return tag == Parser.curr_tok.tag
-    -- TODO: what about peek_next and peek_next_next?
+end
+
+Parser.peek_next = function(tag)
+    return tag == Parser.next_tok.tag
 end
 
 Parser.advance = function()
-    Parser.curr_tok  = Lexer.get_token()
-    -- TODO: what about next_tok and next_next_tok?
+    Parser.curr_tok  = Parser.next_tok
+    Parser.next_tok  = Lexer.get_token()
 end
 
 Parser.match = function(tag)
@@ -1005,21 +1034,50 @@ end
     funcbody ::= `(` [parlist] `)` block end
     parlist ::= namelist [`,` varargparam] | varargparam
     varargparam ::= `...` [Name]
+    namelist ::= Name {`,` Name}
 ]]
+Parser.varargparam = function()
+    Parser.match("...")
+    if Parser.peek("NAME") then
+        local param_name = Parser.curr_tok.val
+        Parser.advance() -- Skip "NAME"
+        return AST.VarArgParam(AST.Name(param_name))
+    else
+        return AST.VarArgParam(AST.Empty())
+    end
+end
+Parser.name_list = function()
+    local head = AST.Error()
+    local tail = AST.Empty()
+    if Parser.peek("NAME") then
+        head = AST.Name(Parser.curr_tok.val)
+    end
+    Parser.match("NAME")
+    -- I need to check the next one because it could be a "..."
+    if Parser.peek(",") and Parser.peek_next("NAME") then
+        Parser.advance() -- Skip ","
+        tail = Parser.name_list()
+    end
+    return AST.NameList(head,tail)
+end
 Parser.parlist = function()
     -- TODO
-    Parser.error("parlist not yet implemented")
-    return AST.Error()
-end
-Parser.funcbody = function()
-    Parser.error("funcbody not yet implemented")
-    return AST.Error()
-    -- -- TODO
-    -- Parser.match("(")
-    -- local parlist = Parser.parlist()
-    -- Parser.match(")")
-    -- local block = Parser.block()
-    -- Parser.match("end")
+    local name_list = AST.Empty()
+    local varargparam = AST.Empty()
+    if Parser.peek("NAME") then
+        name_list = Parser.name_list()
+        if Parser.peek(",") then
+            Parser.advance() -- Skip ","
+            if Parser.peek("...") then 
+                varargparam = Parser.varargparam()
+            else
+                Parser.error("Invalid Function Parameter")
+            end
+        end
+    elseif Parser.peek("...") then
+        varargparam = Parser.varargparam()       
+    end
+    return AST.Params(name_list,varargparam)
 end
 --[[
     prefixexp ::= Name | 
@@ -1122,9 +1180,13 @@ Parser.expr_element = function()
         Parser.advance()
         return AST.Elipsis()
     elseif Parser.peek("function") then
-        Parser.advance()
-        local funcbody = Parser.funcbody()
-        return AST.FuncDef(funcbody)
+        Parser.advance() -- Skip "function"
+        Parser.match("(")
+        local parlist = Parser.parlist()
+        Parser.match(")")
+        local body = Parser.block()
+        Parser.match("end")
+        return AST.FuncDef(parlist,body)
     elseif Parser.peek("(") then
         Parser.advance()
         local expr = Parser.expr()
@@ -1457,6 +1519,7 @@ end
 Parser.init = function(file_name,config)
     Lexer.init(file_name,config)
     Parser.curr_tok = Lexer.get_token()
+    Parser.next_tok = Lexer.get_token()
 end
 
 Parser.test = function(file_name,config)
