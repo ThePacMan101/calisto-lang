@@ -924,16 +924,17 @@ end
     args ::=  `(` [explist] `)` | tableconstructor | LiteralString
 ]]
 Parser.args = function()
-    if Parser.curr_tok.tag == "(" then
+    if Parser.peek("(") then
         Parser.advance() -- skip "("
         if Parser.peek(")") then
             Parser.advance()
             return {tag="Args",args={tag="Empty"}}
         end
         local args =  {tag="Args",args=Parser.expr_list()}
-        match(")")
+        print("args tag: "..args.tag)
+        Parser.match(")")
         return args
-    elseif Parser.curr_tok.tag == "{" then
+    elseif Parser.peek("{") then
         Parser.advance() -- skip "{"
         local fieldlist = Parser.fieldlist()
         if not Parser.match("}") then
@@ -941,14 +942,15 @@ Parser.args = function()
             return {tag="Error"}
         end
         return {tag="TableConstructor",fieldlist=fieldlist}
-    elseif Parser.curr_tok.tag == "STRING" then
+    elseif Parser.peek("STRING") then
         local args = Parser.curr_tok.val
         Parser.advance()
         return {tag="Args",args={tag="String",val=args}}
     else
         Parser.error(
         "Expected arguments for a function or method."..
-        " Got a "..curr_tok.tag.." instead")
+        " Got a "..Parser.curr_tok.tag.." instead")
+        return {tag="Error"}
     end
 end
 
@@ -993,7 +995,7 @@ Parser.prefixexpr = function()
             Parser.advance()
             local method={tag="Error"}
             if Parser.peek("NAME") then
-                method = Parser.curr_tok.val
+                method = {tag="Name",identifier=Parser.curr_tok.val}
             end
             Parser.match("NAME")
             e = {
@@ -1012,6 +1014,8 @@ Parser.prefixexpr = function()
             }
         end
     end
+    -- Parser.print_ast(e)
+    -- io.read()
     return e
 end
 
@@ -1322,6 +1326,7 @@ Parser.print_ast = function(ast) -- ,identation_level)
         Parser.print_ast(ast.identifier)
         io.write(", ")
         Parser.print_ast(ast.method)
+        io.write(", ")
         Parser.print_ast(ast.args)
     elseif ast.tag == "FunctionCall" then
         Parser.print_ast(ast.identifier)

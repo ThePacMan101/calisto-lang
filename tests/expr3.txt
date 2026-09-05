@@ -1,2 +1,13 @@
--- table.field1.inner[10]().name"john"[1]
-(A[i].x^2 + A[i].y^2)^(1/2)
+table.field1.inner[10]().name"john"[1],
+[[
+
+]],
+(A[i].x^2 + A[i].y^2)^(1/2),
+[[
+
+]],
+class:method(),
+[[
+
+]],
+class:bad
