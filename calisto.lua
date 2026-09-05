@@ -793,6 +793,179 @@ Analise Sintatica
 
 ]]
 
+AST = {}
+
+AST.Error = function()
+    return {tag="Error"}
+end
+AST.Args = function(args)
+    return {tag="Args",
+    args=args}
+end
+AST.TableConstructor = function(fieldlist)
+    return {tag="TableConstructor",
+    fieldlist=fieldlist}
+end
+AST.Name = function(identifier)
+    return {tag="Name",
+    identifier=identifier}
+end
+AST.TableIndex = function(identifier,index)
+    return {tag="TableIndex",
+    identifier=identifier,index=index}
+end
+AST.TableField = function(identifier,field)
+    return {tag="TableField",
+    identifier=identifier,field=field}
+end
+AST.MethodCall = function(identifier,method,args)
+    return {tag="MethodCall",
+    identifier=identifier,method=method,args=args}
+end
+AST.FunctionCall = function(identifier,args)
+    return {tag="FunctionCall",
+    identifier=identifier,args=args}
+end
+AST.Nil = function()
+    return {tag="Nil"}
+end
+AST.True = function()
+    return {tag="True"}
+end
+AST.False = function()
+    return {tag="False"}
+end
+AST.Number = function(val)
+    return {tag="Number",
+    val=val}
+end
+AST.String = function(val)
+    return {tag="String",
+    val=val}
+end
+AST.Elipsis = function()
+    return {tag="Elipsis"}
+end
+AST.FunctionDef = function(funcbody)
+    return {tag="FuncDef",
+    funcbody=funcbody}
+end
+AST.BinExpr = function(binop,e1,e2)
+    return {tag="BinExpr",
+    binop=binop,e1=e1,e2=e2}
+end
+AST.UnaryExpr = function(unop,e)
+    return {tag="UnaryExpr",
+    unop=unop,e=e}
+end
+AST.ExprList = function(head,tail)
+    return {tag="ExprList",
+    head=head,tail=tail}
+end
+AST.Var = function(identifier)
+    return {tag="Var",
+    identifier=identifier}
+end
+AST.Empty = function()
+    return {tag="Empty"}
+end
+AST.VarList = function(head,tail)
+    return {tag="VarList",
+    head=head,tail=tail}
+end
+AST.AttrbStmt = function(var_list,expr_list)
+    return {tag="AttrbStmt",
+    var_list=var_list,expr_list=expr_list}
+end
+AST.StmtList = function(head,tail)
+    return {tag="StmtList",
+    head=head,tail=tail}
+end
+AST.Block = function(stmt_list,retstmt)
+    return {tag="Block",
+    stmt_list=stmt_list,retstmt=retstmt}
+end
+AST.Chunk = function(block)
+    return {tag="Chunk",
+    block=block}
+end
+
+AST.print = function(ast)
+    if ast == nil then io.write("ERROR") return end
+    io.write(ast.tag.."(")
+    if ast.tag == "FuncDef" then
+        io.write(ast.funcbody)
+    elseif ast.tag == "TableConstructor" then
+        io.write(ast.fieldlist)
+    elseif ast.tag == "BinExpr" then
+        io.write(ast.binop)
+        io.write(", ")
+        AST.print(ast.e1)
+        io.write(", ")
+        AST.print(ast.e2)
+    elseif ast.tag == "UnaryExpr" then
+        io.write(ast.unop)
+        AST.print(ast.e)
+    elseif ast.tag == "ExprList" then
+        AST.print(ast.head)
+        io.write(", ")
+        AST.print(ast.tail)
+    elseif ast.tag == "StmtList" then
+        AST.print(ast.head)
+        io.write(", ")
+        AST.print(ast.tail)
+    elseif ast.tag == "Block" then
+        AST.print(ast.stmt_list)
+        io.write(", ")
+        AST.print(ast.retstmt)
+    elseif ast.tag == "Chunk" then
+        AST.print(ast.block)
+    elseif ast.tag == "Number" then
+        io.write(ast.val)
+    elseif ast.tag == "String" then
+        io.write("\""..ast.val.."\"")
+    elseif ast.tag == "Name" then
+        io.write(ast.identifier)
+    elseif ast.tag == "Empty" then
+        io.write("")
+    elseif ast.tag == "Nil" then
+        io.write("")
+    elseif ast.tag == "TableIndex" then
+        AST.print(ast.identifier)
+        io.write(", ")
+        AST.print(ast.index)
+    elseif ast.tag == "TableField" then
+        AST.print(ast.identifier)
+        io.write(", ")
+        AST.print(ast.field)
+    elseif ast.tag == "MethodCall" then
+        AST.print(ast.identifier)
+        io.write(", ")
+        AST.print(ast.method)
+        io.write(", ")
+        AST.print(ast.args)
+    elseif ast.tag == "FunctionCall" then
+        AST.print(ast.identifier)
+        io.write(", ")
+        AST.print(ast.args)
+    elseif ast.tag == "Args" then
+        AST.print(ast.args)
+    elseif ast.tag == "VarList" then
+        AST.print(ast.head)
+        io.write(", ")
+        AST.print(ast.tail)
+    elseif ast.tag == "Var" then
+        AST.print(ast.identifier)
+    elseif ast.tag == "AttrbStmt" then
+        AST.print(ast.var_list)
+        io.write(", ")
+        AST.print(ast.expr_list)
+    else
+        io.write(ast.tag)
+    end
+
+    io.write(")")
+end
 
 Parser = {curr_tok,binop_precedence}
 
@@ -822,97 +995,31 @@ Parser.match = function(tag)
     end
 end
 
---[[ 
-    Sintaxe sem recursao a esquerda:
-    
-    chunk ::= block
-
-	block ::= {stat} [retstat]
-
-	stat ::=  `;` | 
-		 varlist `=` explist | 
-		 functioncall | 
-		 label | 
-		 break | 
-		 goto Name | 
-		 do block end | 
-		 while exp do block end | 
-		 repeat block until exp | 
-		 if exp then block {elseif exp then block} [else block] end | 
-		 for Name `=` exp `,` exp [`,` exp] do block end | 
-		 for namelist in explist do block end | 
-		 function funcname funcbody | 
-		 local function Name funcbody | 
-		 global function Name funcbody | 
-		 local attnamelist [`=` explist] | 
-		 global attnamelist [`=` explist] | 
-		 global [attrib] `*` 
-
-	attnamelist ::=  [attrib] Name [attrib] {`,` Name [attrib]}
-
-	attrib ::= `<` Name `>`
-
-	retstat ::= return [explist] [`;`]
-
-	label ::= `::` Name `::`
-
-	funcname ::= Name {`.` Name} [`:` Name]
-
-	varlist ::= var {`,` var}
-
-	var ::=  Name | prefixexp `[` exp `]` | prefixexp `.` Name 
-
-	namelist ::= Name {`,` Name}
-
-	explist ::= exp {`,` exp}
-
-	exp ::=  expr_element | expr_element binop exp
-
-    expr_element ::= nil | false | true | Numeral | LiteralString | `...` | functiondef | 
-		 prefixexp | tableconstructor | unop expr_element
-
-	prefixexp ::= var | functioncall | `(` exp `)`
-
-	functioncall ::=  prefixexp args | prefixexp `:` Name args 
-
-	args ::=  `(` [explist] `)` | tableconstructor | LiteralString 
-
-	functiondef ::= function funcbody
-
-	funcbody ::= `(` [parlist] `)` block end
-
-	parlist ::= namelist [`,` varargparam] | varargparam
-
-	varargparam ::= `...` [Name]
-
-	tableconstructor ::= `{` [fieldlist] `}`
-
-	fieldlist ::= field {fieldsep field} [fieldsep]
-
-	field ::= `[` exp `]` `=` exp | Name `=` exp | exp
-
-	fieldsep ::= `,` | `;`
-
-	binop ::=  `+` | `-` | `*` | `/` | `//` | `^` | `%` | 
-		 `&` | `~` | `|` | `>>` | `<<` | `..` | 
-		 `<` | `<=` | `>` | `>=` | `==` | `~=` | 
-		 and | or
-
-	unop ::= `-` | not | `#` | `~`
-
-]]
-
 Parser.fieldlist = function()
-    -- TOOD
-    Parser.error("fieldlist not yet implemented")
-    return {tag="Error"}
-end
-
-Parser.funcbody = function()
     -- TODO
-    
+    Parser.error("fieldlist not yet implemented")
+    return AST.Error()
+end
+--[[
+    functiondef ::= function funcbody
+    funcbody ::= `(` [parlist] `)` block end
+    parlist ::= namelist [`,` varargparam] | varargparam
+    varargparam ::= `...` [Name]
+]]
+Parser.parlist = function()
+    -- TODO
+    Parser.error("parlist not yet implemented")
+    return AST.Error()
+end
+Parser.funcbody = function()
     Parser.error("funcbody not yet implemented")
-    return {tag="Error"}
+    return AST.Error()
+    -- -- TODO
+    -- Parser.match("(")
+    -- local parlist = Parser.parlist()
+    -- Parser.match(")")
+    -- local block = Parser.block()
+    -- Parser.match("end")
 end
 --[[
     prefixexp ::= Name | 
@@ -928,9 +1035,9 @@ Parser.args = function()
         Parser.advance() -- skip "("
         if Parser.peek(")") then
             Parser.advance()
-            return {tag="Args",args={tag="Empty"}}
+            return AST.Args(AST.Empty())
         end
-        local args =  {tag="Args",args=Parser.expr_list()}
+        local args = AST.Args(Parser.expr_list())
         print("args tag: "..args.tag)
         Parser.match(")")
         return args
@@ -939,26 +1046,22 @@ Parser.args = function()
         local fieldlist = Parser.fieldlist()
         if not Parser.match("}") then
             Parser.error("Unterminated table constructor")
-            return {tag="Error"}
+            return AST.Error()
         end
-        return {tag="TableConstructor",fieldlist=fieldlist}
+        return AST.TableConstructor(fieldlist)
     elseif Parser.peek("STRING") then
-        local args = Parser.curr_tok.val
+        local val = Parser.curr_tok.val
         Parser.advance()
-        return {tag="Args",args={tag="String",val=args}}
+        return AST.Args(AST.String(val))
     else
         Parser.error(
         "Expected arguments for a function or method."..
         " Got a "..Parser.curr_tok.tag.." instead")
-        return {tag="Error"}
+        return AST.Error()
     end
 end
-
 Parser.prefixexpr = function()
-    local e = {
-        tag="Name",
-        identifier=Parser.curr_tok.val
-    }
+    local identifier = AST.Name(Parser.curr_tok.val)
     Parser.match("NAME")
     while Parser.peek("[")
     or    Parser.peek(".")
@@ -970,94 +1073,65 @@ Parser.prefixexpr = function()
         if tok.tag == "[" then
             Parser.advance()
             local index = Parser.expr()
-            e = {
-                tag="TableIndex",
-                identifier=e,
-                index=index
-            }
+            identifier = AST.TableIndex(identifier,index)
             Parser.match("]")
         elseif tok.tag == "." then
             Parser.advance()
-            local field={tag="Error"}
+            local field=AST.Error()
             if Parser.peek("NAME") then
-                field = {
-                    tag="Name",
-                    identifier=Parser.curr_tok.val
-                }
+                field = AST.Name(Parser.curr_tok.val)
             end
             Parser.match("NAME")
-            e = {
-                tag="TableField",
-                identifier=e,
-                field=field
-            }
+            identifier = AST.TableField(identifier,field)
         elseif tok.tag == ":" then
             Parser.advance()
-            local method={tag="Error"}
+            local method=AST.Error()
             if Parser.peek("NAME") then
-                method = {tag="Name",identifier=Parser.curr_tok.val}
+                method = AST.Name(Parser.curr_tok.val)
             end
             Parser.match("NAME")
-            e = {
-                tag="MethodCall",
-                identifier=e,
-                method=method,
-                args=Parser.args()
-            }
+            identifier = AST.MethodCall(identifier,method,Parser.args())
         elseif tok.tag == "("
         or     tok.tag == "{" 
         or     tok.tag == "STRING" then
-            e = {
-                tag="FunctionCall",
-                identifier=e,
-                args=Parser.args()
-            }
+            identifier = AST.FunctionCall(identifier,Parser.args())
         end
     end
-    -- Parser.print_ast(e)
-    -- io.read()
-    return e
+    return identifier
 end
 
 Parser.expr_element = function()
     if Parser.peek("nil") then
         Parser.advance()
-        
-        return {tag="Nil"}
+        return AST.Nil()
     elseif Parser.peek("false") then
         Parser.advance()
-        
-        return {tag="False"}
+        return AST.False()
     elseif Parser.peek("true") then
         Parser.advance()
-        
-        return {tag="True"}
+        return AST.True()
     elseif Parser.peek("NUMBER") then
         local val = Parser.curr_tok.val
         Parser.advance()
-        
-        return {tag="Number",val=val}
+        return AST.Number(val)
     elseif Parser.peek("STRING") then
         local val = Parser.curr_tok.val
         Parser.advance()
-        
-        return {tag="String",val=val}
+        return AST.String(val)
     elseif Parser.peek("...") then
         Parser.advance()
-        
-        return {tag="Elipsis"}
+        return AST.Elipsis()
     elseif Parser.peek("function") then
         Parser.advance()
         local funcbody = Parser.funcbody()
-        
-        return {tag="Funcdef",funcbody=funcbody}
+        return AST.FuncDef(funcbody)
     elseif Parser.peek("(") then
         Parser.advance()
         local expr = Parser.expr()
         if not Parser.match(")") then
             Parser.error("Unclosed parenthesis")
             
-            return {tag="Error"}
+            return AST.Error()
         end
         return expr
     elseif Parser.peek("NAME") then
@@ -1068,13 +1142,13 @@ Parser.expr_element = function()
         if not Parser.match("}") then
             Parser.error("Unterminated table constructor")
             
-            return {tag="Error"}
+            return AST.Error()
         end
-        return {tag="TableConstructor",fieldlist=fieldlist}
+        return AST.TableConstructor(fieldlist)
     else
         Parser.error("Found a "..(Parser.curr_tok.tag).." where a expression was expected")
         
-        return {tag="Error"}
+        return AST.Error()
     end
 end
 --[[
@@ -1121,8 +1195,7 @@ Parser.expr11 = function()
         Parser.advance()
         local unop = Parser.curr_tok.tag
         local e = Parser.expr11()
-        
-        return {tag="UnaryExpr",unop=unop,e=e}
+        return AST.UnaryExpr(unop,e)
     end
     
     return Parser.expr12()
@@ -1136,7 +1209,7 @@ Parser.expr10 = function()
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
         local e2 = Parser.expr11()
-        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+        e1 = AST.BinExpr(binop,e1,e2)
     end
     
     return e1
@@ -1148,7 +1221,7 @@ Parser.expr9 = function()
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
         local e2 = Parser.expr10()
-        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+        e1 = AST.BinExpr(binop,e1,e2)
     end
     
     return e1
@@ -1158,7 +1231,7 @@ Parser.expr8 = function()
     if Parser.peek("..") then
         Parser.advance() -- skip "..""
         e2 = Parser.expr8()
-        e1 = {tag="BinExpr",binop="..",e1=e1,e2=e2}
+        e1 = AST.BinExpr(binop,e1,e2)
     end
     
     return e1
@@ -1170,7 +1243,7 @@ Parser.expr7 = function()
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
         local e2 = Parser.expr8()
-        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+        e1 = AST.BinExpr(binop,e1,e2)
     end
     
     return e1
@@ -1181,7 +1254,7 @@ Parser.expr6 = function()
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
         local e2 = Parser.expr7()
-        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+        e1 = AST.BinExpr(binop,e1,e2)
     end
     
     return e1
@@ -1192,7 +1265,7 @@ Parser.expr5 = function()
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
         local e2 = Parser.expr6()
-        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+        e1 = AST.BinExpr(binop,e1,e2)
     end
     
     return e1
@@ -1203,7 +1276,7 @@ Parser.expr4 = function()
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
         local e2 = Parser.expr5()
-        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+        e1 = AST.BinExpr(binop,e1,e2)
     end
     
     return e1
@@ -1219,7 +1292,7 @@ Parser.expr3 = function()
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
         local e2 = Parser.expr4()
-        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+        e1 = AST.BinExpr(binop,e1,e2)
     end
     
     return e1
@@ -1230,7 +1303,7 @@ Parser.expr2 = function()
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
         local e2 = Parser.expr3()
-        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+        e1 = AST.BinExpr(binop,e1,e2)
     end
     
     return e1
@@ -1241,39 +1314,144 @@ Parser.expr = function()
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
         local e2 = Parser.expr2()
-        e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
+        e1 = AST.BinExpr(binop,e1,e2)
     end
     
     return e1
 end
 
 Parser.expr_list = function()
-    local expr_head = Parser.expr()
-    local expr_tail = {tag="Empty"}
+    local head = Parser.expr()
+    local tail = AST.Empty()
     if Parser.peek(",") then
         Parser.advance() -- skip ","
         -- Im using recursion here... but maybe I should use a loop
         -- depends if I want to nestle on the left or on the right
         -- TODO: think harder about this
-        expr_tail = Parser.expr_list()
+        tail = Parser.expr_list()
+    end
+    return AST.ExprList(head,tail)
+end
+
+--[[
+chunk ::= block
+
+block ::= stmts [retstat] | [retstat] 
+
+stmts ::= "Empty" | stmt stmts
+
+stmt ::=  `;` | 
+        varlist `=` explist | 
+        functioncall | 
+        label | 
+        break | 
+        goto Name | 
+        do block end | 
+        while exp do block end | 
+        repeat block until exp | 
+        if exp then block {elseif exp then block} [else block] end | 
+        for Name `=` exp `,` exp [`,` exp] do block end | 
+        for namelist in explist do block end | 
+        function funcname funcbody | 
+        local function Name funcbody | 
+        global function Name funcbody | 
+        local attnamelist [`=` explist] | 
+        global attnamelist [`=` explist] | 
+        global [attrib] `*`
+
+retstat ::= return [explist] [`;`]
+
+varlist ::= var {`,` var}
+
+var ::=  Name | prefixexp `[` exp `]` | prefixexp `.` Name 
+
+prefixexp ::= var | functioncall | `(` exp `)`
+]]
+Parser.var = function()
+    if not Parser.peek("NAME") then
+        Parser.error(
+            "Expected a variable name, but got a "
+            ..Parser.curr_tok.tag.." instead")
+    end
+    local identifier = Parser.prefixexpr()
+    if Parser.peek("[") then
+        Parser.advance()
+        local index = Parser.expr()
+        identifier = AST.TableIndex(identifier,index)
+        Parser.match("]")
+    elseif Parser.peek(".") then
+        Parser.advance()
+        local field=AST.Error()
+        if Parser.peek("NAME") then
+            field = AST.Name(Parser.curr_tok.vak)
+        end
+        Parser.match("NAME")
+        identifier = AST.TableField(identifier,field)
+    end
+    return AST.Var(identifier)
+end
+Parser.var_list = function()
+    local head = Parser.var()
+    local tail = {tag="Empty"}
+    if Parser.peek(",") then
+        Parser.advance() -- skip ","
+        tail = Parser.var_list()
+    end
+    return AST.VarList(head,tail)
+end
+Parser.stmt = function()
+    -- TODO: other types of stmts
+    -- TODO: remove expression stmts
+    if Parser.peek("NAME") then
+        local var_list = Parser.var_list()
+        Parser.match("=")
+        local expr_list = Parser.expr_list()
+        return AST.AttrbStmt(var_list,expr_list)
+    elseif true then 
+        Parser.error("Statement type not yet implemented")
+        return AST.Error()
+    else
+        Parser.error("Invalid Statement")
+        return AST.Error()
+    end
+end
+Parser.stmt_list = function()
+    local stmts = AST.Empty()
+    if Parser.peek("local")
+    or Parser.peek("global")
+    or Parser.peek("function")
+    or Parser.peek("for")
+    or Parser.peek("if")
+    or Parser.peek("repeat")
+    or Parser.peek("while")
+    or Parser.peek("do")
+    or Parser.peek("goto")
+    or Parser.peek("break")
+    or Parser.peek(":") -- lable ::name::
+    or Parser.peek("NAME") -- for functioncalls and varlist
+    or Parser.peek("(") -- for prefixexp
+    then
+        stmts = AST.StmtList(Parser.stmt(),Parser.stmt_list())
     end
     
-    return {tag="ExprList",head=expr_head,tail=expr_tail}
+    return stmts
 end
-
-Parser.stmt = function()
-    
-    return {tag="Stmt",expr=Parser.expr_list()}
-end
-
 Parser.block = function()
+    local stmt_list = Parser.stmt_list() 
     
-    return {tag="Block",stmt=Parser.stmt()}
+    local retstmt = AST.Empty()
+    if Parser.peek("return") then
+        Parser.advance() -- Skip "return"
+        retstmt = Parser.expr_list()
+    end
+    if Parser.peek(";") then
+        Parser.advance() -- Skip ";"
+    end
+    return AST.Block(stmt_list,retstmt)
 end
 
 Parser.chunk = function()
-    
-    return {tag="Chunk",block=Parser.block()}
+    return AST.Chunk(Parser.block())
 end
 
 Parser.init = function(file_name,config)
@@ -1281,91 +1459,7 @@ Parser.init = function(file_name,config)
     Parser.curr_tok = Lexer.get_token()
 end
 
-Parser.print_ast = function(ast) -- ,identation_level)
-    io.write(ast.tag.."(")
-    if ast.tag == "Funcdef" then
-        io.write(ast.funcbody)
-    elseif ast.tag == "TableConstructor" then
-        io.write(ast.fieldlist)
-    elseif ast.tag == "BinExpr" then
-        io.write(ast.binop)
-        io.write(", ")
-        Parser.print_ast(ast.e1)
-        io.write(", ")
-        Parser.print_ast(ast.e2)
-    elseif ast.tag == "UnaryExpr" then
-        io.write(ast.unop)
-        Parser.print_ast(ast.e)
-    elseif ast.tag == "ExprList" then
-        Parser.print_ast(ast.head)
-        io.write(", ")
-        Parser.print_ast(ast.tail)
-    elseif ast.tag == "Stmt" then
-        Parser.print_ast(ast.expr)
-    elseif ast.tag == "Block" then
-        Parser.print_ast(ast.stmt)
-    elseif ast.tag == "Chunk" then
-        Parser.print_ast(ast.block)
-    elseif ast.tag == "Number" then
-        io.write(ast.val)
-    elseif ast.tag == "String" then
-        io.write("\""..ast.val.."\"")
-    elseif ast.tag == "Name" then
-        io.write(ast.identifier)
-    elseif ast.tag == "Nil" then
-        io.write("")
-    elseif ast.tag == "TableIndex" then
-        Parser.print_ast(ast.identifier)
-        io.write(", ")
-        Parser.print_ast(ast.index)
-    elseif ast.tag == "TableField" then
-        Parser.print_ast(ast.identifier)
-        io.write(", ")
-        Parser.print_ast(ast.field)
-    elseif ast.tag == "MethodCall" then
-        Parser.print_ast(ast.identifier)
-        io.write(", ")
-        Parser.print_ast(ast.method)
-        io.write(", ")
-        Parser.print_ast(ast.args)
-    elseif ast.tag == "FunctionCall" then
-        Parser.print_ast(ast.identifier)
-        io.write(", ")
-        Parser.print_ast(ast.args)
-    elseif ast.tag == "Args" then
-        Parser.print_ast(ast.args)
-    else
-        io.write(ast.tag)
-    end
-
-    io.write(")")
-    -- -- TODO: THIS FUNCTION WILL NOT EXIST IN THE FINISHED COMPILER!
-    -- identation_level = identation_level or 0 
-    -- local ident = function() 
-    --     io.write(string.rep(" ",identation_level)) 
-    -- end
-    -- io.write("{\n")
-    -- identation_level = identation_level +1 
-    -- for k,v in pairs(ast) do
-    --     ident()
-    --     io.write(k.."= ")
-    --     if type(v) == "table" then
-    --         Parser.print_ast(v,identation_level+1)            
-    --     else
-    --         io.write(v)
-    --     end
-    --     io.write(",\n")
-    -- end
-    -- identation_level = identation_level - 1
-    -- ident()
-    -- io.write("}")
-end
-
-
 Parser.test = function(file_name,config)
-    -- local _state = {
-    --     count=1
-    -- }
     Parser.init(file_name,config)
-    Parser.print_ast(Parser.chunk())
+    AST.print(Parser.chunk())
 end

@@ -9,16 +9,13 @@ lexer_config.stop_at_error  = true
 lexer_config.quiet  = true
 
 default_tests = {
-    "tests/comments.txt",
-    "tests/keywords.txt",
-    "tests/numbers.txt",
-    "tests/strings.txt",
-    "tests/strings2.txt",
-    "tests/symbols.txt",
-    "tests/variables.txt",
     "tests/lista1-1.txt",
     "tests/lista1-2.txt",
-    "tests/longline-err.txt"
+    "tests/expr.txt",
+    "tests/expr1.txt",
+    "tests/expr2.txt",
+    "tests/expr3.txt",
+    "tests/stmts.txt"
 }
 
 help_msg = [[
