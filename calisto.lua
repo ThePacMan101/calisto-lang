@@ -902,76 +902,174 @@ end
 
 ]]
 
-Parser.fieldlist = function(callback)
+Parser.fieldlist = function()
     -- TOOD
-    if callback then callback() end
+    Parser.error("fieldlist not yet implemented")
     return {tag="Error"}
 end
 
-Parser.funcbody = function(callback)
+Parser.funcbody = function()
     -- TODO
-    if callback then callback() end
+    
+    Parser.error("funcbody not yet implemented")
     return {tag="Error"}
 end
+--[[
+    prefixexp ::= Name | 
+                  prefixexp `[` exp `]` | 
+                  prefixexp `.` Name | 
+                  prefixexp args | 
+                  prefixexp `:` Name args
 
-Parser.expr_element = function(callback)
+    args ::=  `(` [explist] `)` | tableconstructor | LiteralString
+]]
+Parser.args = function()
+    if Parser.curr_tok.tag == "(" then
+        Parser.advance() -- skip "("
+        if Parser.peek(")") then
+            Parser.advance()
+            return {tag="Args",args={tag="Empty"}}
+        end
+        local args =  {tag="Args",args=Parser.expr_list()}
+        match(")")
+        return args
+    elseif Parser.curr_tok.tag == "{" then
+        Parser.advance() -- skip "{"
+        local fieldlist = Parser.fieldlist()
+        if not Parser.match("}") then
+            Parser.error("Unterminated table constructor")
+            return {tag="Error"}
+        end
+        return {tag="TableConstructor",fieldlist=fieldlist}
+    elseif Parser.curr_tok.tag == "STRING" then
+        local args = Parser.curr_tok.val
+        Parser.advance()
+        return {tag="Args",args={tag="String",val=args}}
+    else
+        Parser.error(
+        "Expected arguments for a function or method."..
+        " Got a "..curr_tok.tag.." instead")
+    end
+end
+
+Parser.prefixexpr = function()
+    local e = {
+        tag="Name",
+        identifier=Parser.curr_tok.val
+    }
+    Parser.match("NAME")
+    while Parser.peek("[")
+    or    Parser.peek(".")
+    or    Parser.peek(":")
+    or    Parser.peek("(")
+    or    Parser.peek("{")
+    or    Parser.peek("STRING") do
+        local tok = Parser.curr_tok
+        if tok.tag == "[" then
+            Parser.advance()
+            local index = Parser.expr()
+            e = {
+                tag="TableIndex",
+                identifier=e,
+                index=index
+            }
+            Parser.match("]")
+        elseif tok.tag == "." then
+            Parser.advance()
+            local field={tag="Error"}
+            if Parser.peek("NAME") then
+                field = {
+                    tag="Name",
+                    identifier=Parser.curr_tok.val
+                }
+            end
+            Parser.match("NAME")
+            e = {
+                tag="TableField",
+                identifier=e,
+                field=field
+            }
+        elseif tok.tag == ":" then
+            Parser.advance()
+            local method={tag="Error"}
+            if Parser.peek("NAME") then
+                method = Parser.curr_tok.val
+            end
+            Parser.match("NAME")
+            e = {
+                tag="MethodCall",
+                identifier=e,
+                method=method,
+                args=Parser.args()
+            }
+        elseif tok.tag == "("
+        or     tok.tag == "{" 
+        or     tok.tag == "STRING" then
+            e = {
+                tag="FunctionCall",
+                identifier=e,
+                args=Parser.args()
+            }
+        end
+    end
+    return e
+end
+
+Parser.expr_element = function()
     if Parser.peek("nil") then
         Parser.advance()
-        if callback then callback() end
+        
         return {tag="Nil"}
     elseif Parser.peek("false") then
         Parser.advance()
-        if callback then callback() end
+        
         return {tag="False"}
     elseif Parser.peek("true") then
         Parser.advance()
-        if callback then callback() end
+        
         return {tag="True"}
     elseif Parser.peek("NUMBER") then
         local val = Parser.curr_tok.val
         Parser.advance()
-        if callback then callback() end
+        
         return {tag="Number",val=val}
     elseif Parser.peek("STRING") then
         local val = Parser.curr_tok.val
         Parser.advance()
-        if callback then callback() end
+        
         return {tag="String",val=val}
     elseif Parser.peek("...") then
         Parser.advance()
-        if callback then callback() end
+        
         return {tag="Elipsis"}
     elseif Parser.peek("function") then
         Parser.advance()
-        local funcbody = Parser.funcbody(callback)
-        if callback then callback() end
+        local funcbody = Parser.funcbody()
+        
         return {tag="Funcdef",funcbody=funcbody}
     elseif Parser.peek("(") then
         Parser.advance()
         local expr = Parser.expr()
         if not Parser.match(")") then
             Parser.error("Unclosed parenthesis")
-            if callback then callback() end
+            
             return {tag="Error"}
         end
         return expr
-    -- TODO: prefixexp
-    -- elseif Parser.peek(???) then
-    --     Parser.error("Prefixexp is not yet implemented")
-    --     if callback then callback() end
-    --     return nil
+    elseif Parser.peek("NAME") then
+        return Parser.prefixexpr()
     elseif Parser.peek("{") then
         Parser.advance() -- skip {
-        local fieldlist = Parser.fieldlist(callback)
+        local fieldlist = Parser.fieldlist()
         if not Parser.match("}") then
             Parser.error("Unterminated table constructor")
-            if callback then callback() end
+            
             return {tag="Error"}
         end
         return {tag="TableConstructor",fieldlist=fieldlist}
     else
         Parser.error("Found a "..(Parser.curr_tok.tag).." where a expression was expected")
-        if callback then callback() end
+        
         return {tag="Error"}
     end
 end
@@ -1001,113 +1099,113 @@ end
                functiondef | tableconstructor
 
 ]]
-Parser.expr12 = function(callback)
-    local e1 = Parser.expr_element(callback)
+Parser.expr12 = function()
+    local e1 = Parser.expr_element()
     if Parser.peek("^") then
         Parser.advance() -- skip "..""
-        e2 = Parser.expr12(callback)
+        e2 = Parser.expr12()
         e1 = {tag="BinExpr",binop="^",e1=e1,e2=e2}
     end
-    if callback then callback() end
+    
     return e1
 end
-Parser.expr11 = function(callback)
+Parser.expr11 = function()
     if Parser.peek("-")
     or Parser.peek("not")
     or Parser.peek("#")
     or Parser.peek("~") then
         Parser.advance()
         local unop = Parser.curr_tok.tag
-        local e = Parser.expr11(callback)
-        if callback then callback() end
+        local e = Parser.expr11()
+        
         return {tag="UnaryExpr",unop=unop,e=e}
     end
-    if callback then callback() end
+    
     return Parser.expr12()
 end
-Parser.expr10 = function(callback)
-    local e1 = Parser.expr11(callback)
+Parser.expr10 = function()
+    local e1 = Parser.expr11()
     while Parser.peek("*")
     or    Parser.peek("/") 
     or    Parser.peek("//") 
     or    Parser.peek("%") do
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
-        local e2 = Parser.expr11(callback)
+        local e2 = Parser.expr11()
         e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
     end
-    if callback then callback() end
+    
     return e1
 end
-Parser.expr9 = function(callback)
-    local e1 = Parser.expr10(callback)
+Parser.expr9 = function()
+    local e1 = Parser.expr10()
     while Parser.peek("+")
     or    Parser.peek("-") do
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
-        local e2 = Parser.expr10(callback)
+        local e2 = Parser.expr10()
         e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
     end
-    if callback then callback() end
+    
     return e1
 end
-Parser.expr8 = function(callback)
-    local e1 = Parser.expr9(callback)
+Parser.expr8 = function()
+    local e1 = Parser.expr9()
     if Parser.peek("..") then
         Parser.advance() -- skip "..""
-        e2 = Parser.expr8(callback)
+        e2 = Parser.expr8()
         e1 = {tag="BinExpr",binop="..",e1=e1,e2=e2}
     end
-    if callback then callback() end
+    
     return e1
 end
-Parser.expr7 = function(callback)
-    local e1 = Parser.expr8(callback)
+Parser.expr7 = function()
+    local e1 = Parser.expr8()
     while Parser.peek("<<") 
     or    Parser.peek(">>") do
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
-        local e2 = Parser.expr8(callback)
+        local e2 = Parser.expr8()
         e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
     end
-    if callback then callback() end
+    
     return e1
 end
-Parser.expr6 = function(callback)
-    local e1 = Parser.expr7(callback)
+Parser.expr6 = function()
+    local e1 = Parser.expr7()
     while Parser.peek("&") do
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
-        local e2 = Parser.expr7(callback)
+        local e2 = Parser.expr7()
         e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
     end
-    if callback then callback() end
+    
     return e1
 end
-Parser.expr5 = function(callback)
-    local e1 = Parser.expr6(callback)
+Parser.expr5 = function()
+    local e1 = Parser.expr6()
     while Parser.peek("~") do
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
-        local e2 = Parser.expr6(callback)
+        local e2 = Parser.expr6()
         e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
     end
-    if callback then callback() end
+    
     return e1
 end
-Parser.expr4 = function(callback)
-    local e1 = Parser.expr5(callback)
+Parser.expr4 = function()
+    local e1 = Parser.expr5()
     while Parser.peek("|") do
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
-        local e2 = Parser.expr5(callback)
+        local e2 = Parser.expr5()
         e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
     end
-    if callback then callback() end
+    
     return e1
 end
-Parser.expr3 = function(callback)
-    local e1 = Parser.expr4(callback)
+Parser.expr3 = function()
+    local e1 = Parser.expr4()
     while Parser.peek(">") 
     or    Parser.peek(">=")
     or    Parser.peek("<")
@@ -1116,62 +1214,62 @@ Parser.expr3 = function(callback)
     or    Parser.peek("~=") do
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
-        local e2 = Parser.expr4(callback)
+        local e2 = Parser.expr4()
         e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
     end
-    if callback then callback() end
+    
     return e1
 end
-Parser.expr2 = function(callback)
-    local e1 = Parser.expr3(callback)
+Parser.expr2 = function()
+    local e1 = Parser.expr3()
     while Parser.peek("and") do
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
-        local e2 = Parser.expr3(callback)
+        local e2 = Parser.expr3()
         e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
     end
-    if callback then callback() end
+    
     return e1
 end
-Parser.expr = function(callback)
-    local e1 = Parser.expr2(callback)
+Parser.expr = function()
+    local e1 = Parser.expr2()
     while Parser.peek("or") do
         local binop = Parser.curr_tok.tag
         Parser.advance() -- skip binop
-        local e2 = Parser.expr2(callback)
+        local e2 = Parser.expr2()
         e1 = {tag="BinExpr",binop=binop,e1=e1,e2=e2}
     end
-    if callback then callback() end
+    
     return e1
 end
 
-Parser.expr_list = function(callback)
-    local expr_head = Parser.expr(callback)
+Parser.expr_list = function()
+    local expr_head = Parser.expr()
     local expr_tail = {tag="Empty"}
     if Parser.peek(",") then
         Parser.advance() -- skip ","
         -- Im using recursion here... but maybe I should use a loop
         -- depends if I want to nestle on the left or on the right
         -- TODO: think harder about this
-        expr_tail = Parser.expr_list(callback)
+        expr_tail = Parser.expr_list()
     end
-    if callback then callback() end
+    
     return {tag="ExprList",head=expr_head,tail=expr_tail}
 end
 
-Parser.stmt = function(callback)
-    if callback then callback() end
-    return {tag="Stmt",expr=Parser.expr_list(callback)}
+Parser.stmt = function()
+    
+    return {tag="Stmt",expr=Parser.expr_list()}
 end
 
-Parser.block = function(callback)
-    if callback then callback() end
-    return {tag="Block",stmt=Parser.stmt(callback)}
+Parser.block = function()
+    
+    return {tag="Block",stmt=Parser.stmt()}
 end
 
-Parser.chunk = function(callback)
-    if callback then callback() end
-    return {tag="Chunk",block=Parser.block(callback)}
+Parser.chunk = function()
+    
+    return {tag="Chunk",block=Parser.block()}
 end
 
 Parser.init = function(file_name,config)
@@ -1208,8 +1306,29 @@ Parser.print_ast = function(ast) -- ,identation_level)
         io.write(ast.val)
     elseif ast.tag == "String" then
         io.write("\""..ast.val.."\"")
+    elseif ast.tag == "Name" then
+        io.write(ast.identifier)
     elseif ast.tag == "Nil" then
         io.write("")
+    elseif ast.tag == "TableIndex" then
+        Parser.print_ast(ast.identifier)
+        io.write(", ")
+        Parser.print_ast(ast.index)
+    elseif ast.tag == "TableField" then
+        Parser.print_ast(ast.identifier)
+        io.write(", ")
+        Parser.print_ast(ast.field)
+    elseif ast.tag == "MethodCall" then
+        Parser.print_ast(ast.identifier)
+        io.write(", ")
+        Parser.print_ast(ast.method)
+        Parser.print_ast(ast.args)
+    elseif ast.tag == "FunctionCall" then
+        Parser.print_ast(ast.identifier)
+        io.write(", ")
+        Parser.print_ast(ast.args)
+    elseif ast.tag == "Args" then
+        Parser.print_ast(ast.args)
     else
         io.write(ast.tag)
     end
@@ -1239,15 +1358,9 @@ end
 
 
 Parser.test = function(file_name,config)
-    -- local callback_state = {
+    -- local _state = {
     --     count=1
     -- }
     Parser.init(file_name,config)
-    Parser.print_ast(Parser.chunk(function()
-        -- io.write("[callback "..callback_state.count.."]:")
-        -- callback_state.count = callback_state.count + 1
-        -- io.write(Parser.curr_tok.tag..
-        -- (Parser.curr_tok.val and (", "..Parser.curr_tok.val) or ""))
-        -- print()
-    end))
+    Parser.print_ast(Parser.chunk())
 end
