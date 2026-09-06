@@ -1,0 +1,69 @@
+Lexer  = { 
+    code_string,
+    pos,
+    line,
+    col,
+    start_pos,
+    start_line,
+    start_col,
+    config
+}
+
+Lexer.init = function(file_name,config)
+    local f = io.open(file_name,"r")
+    if not f then 
+        print("Couldn't open \""..file_name.."\"")
+        return false
+    end
+    Lexer.code_string = f:read("*all")
+    f:close()
+    Lexer.pos = 1 
+    Lexer.line = 1 
+    Lexer.col = 1
+    Lexer.start_pos = 1 
+    Lexer.start_line = 1 
+    Lexer.start_col = 1 
+    Lexer.config = config or {}
+
+    is_alpha = {}
+    is_alpha["a"] = true;is_alpha["b"] = true;is_alpha["c"] = true;is_alpha["d"] = true;
+    is_alpha["e"] = true;is_alpha["f"] = true;is_alpha["g"] = true;is_alpha["h"] = true;
+    is_alpha["i"] = true;is_alpha["j"] = true;is_alpha["k"] = true;is_alpha["l"] = true;
+    is_alpha["m"] = true;is_alpha["n"] = true;is_alpha["o"] = true;is_alpha["p"] = true;
+    is_alpha["q"] = true;is_alpha["r"] = true;is_alpha["s"] = true;is_alpha["t"] = true;
+    is_alpha["u"] = true;is_alpha["v"] = true;is_alpha["w"] = true;is_alpha["x"] = true;
+    is_alpha["y"] = true;is_alpha["z"] = true;
+
+    is_alpha["A"] = true;is_alpha["B"] = true;is_alpha["C"] = true;is_alpha["D"] = true;
+    is_alpha["E"] = true;is_alpha["F"] = true;is_alpha["G"] = true;is_alpha["H"] = true;
+    is_alpha["I"] = true;is_alpha["J"] = true;is_alpha["K"] = true;is_alpha["L"] = true;
+    is_alpha["M"] = true;is_alpha["N"] = true;is_alpha["O"] = true;is_alpha["P"] = true;
+    is_alpha["Q"] = true;is_alpha["R"] = true;is_alpha["S"] = true;is_alpha["T"] = true;
+    is_alpha["U"] = true;is_alpha["V"] = true;is_alpha["W"] = true;is_alpha["X"] = true;
+    is_alpha["Y"] = true;is_alpha["Z"] = true;
+
+    is_digit = {}
+    is_digit["0"] = true;is_digit["1"] = true;is_digit["2"] = true;is_digit["3"] = true;
+    is_digit["4"] = true;is_digit["5"] = true;is_digit["6"] = true;is_digit["7"] = true;
+    is_digit["8"] = true;is_digit["9"] = true;
+
+    is_hex_alpha = {}
+    is_hex_alpha["a"] = true;is_hex_alpha["A"] = true;
+    is_hex_alpha["b"] = true;is_hex_alpha["B"] = true;
+    is_hex_alpha["c"] = true;is_hex_alpha["C"] = true;
+    is_hex_alpha["d"] = true;is_hex_alpha["D"] = true;
+    is_hex_alpha["e"] = true;is_hex_alpha["E"] = true;
+    is_hex_alpha["f"] = true;is_hex_alpha["F"] = true;
+
+    is_keyword = {}
+    is_keyword["and"] = true;is_keyword["break"] = true;is_keyword["do"] = true;
+    is_keyword["else"] = true;is_keyword["elseif"] = true;is_keyword["end"] = true;
+    is_keyword["false"] = true;is_keyword["for"] = true;is_keyword["function"] = true;
+    is_keyword["global"] = true;is_keyword["goto"] = true;is_keyword["if"] = true;
+    is_keyword["in"] = true;is_keyword["local"] = true;is_keyword["nil"] = true;
+    is_keyword["not"] = true;is_keyword["or"] = true;is_keyword["repeat"] = true;
+    is_keyword["return"] = true;is_keyword["then"] = true;is_keyword["true"] = true;
+    is_keyword["until"] = true;is_keyword["while"] = true;
+
+    return true
+end

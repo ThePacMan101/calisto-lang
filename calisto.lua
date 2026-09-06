@@ -1700,7 +1700,10 @@ Parser.ifstmt = function()
 end
 Parser.stmt = function()
     -- TODO: other types of stmts
-    if Parser.peek("::") then
+    if Parser.peek(";") then
+        Parser.advance() -- Skip ";"
+        return Parser.stmt()
+    elseif Parser.peek("::") then
         Parser.match("::")
         local label = AST.Error()
         if Parser.peek("NAME") then
@@ -1763,16 +1766,18 @@ Parser.stmt = function()
         -- is converted to:
         -- local f; f = function() body end
         
-        Parser.error("function definitions without lambdas are not yet implemented")
+        Parser.error("function definitions without lambdas are not yet implemented",1)
         return AST.Error()
     elseif Parser.peek("local") then
         -- TODO: implement local variables and functions
-        Parser.error("local keyword is not yet implemented")
+        Parser.error("local keyword is not yet implemented",1)
+        Parser.advance()
         return AST.Error()
     elseif Parser.peek("global") then
         -- TODO: implement global variables and functions
         -- TODO: implement the "global [attrib] *" construction
-        Parser.error("global keyword is not yet implemented")
+        Parser.error("global keyword is not yet implemented",1)
+        Parser.advance()
         return AST.Error()
     elseif Parser.peek("NAME") or Parser.peek("(") then
         local identifier = Parser.prefixexpr()
@@ -1799,6 +1804,7 @@ end
 Parser.stmt_list = function()
     local stmts = AST.Empty()
     if Parser.peek("local")
+    or Parser.peek(";")
     or Parser.peek("global")
     or Parser.peek("function")
     or Parser.peek("for")
