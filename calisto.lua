@@ -1189,8 +1189,8 @@ Parser.args = function()
         return AST.Args(AST.String(val))
     else
         Parser.error(
-        "Expected arguments for a function or method,"..
-        "but "..Parser.nicefy_received(Parser.curr_tok).." instead")
+        "Expected arguments for a function or method, "..
+        "but "..Parser.nicefy_received(Parser.curr_tok).." instead",1)
         return AST.Error()
     end
 end
