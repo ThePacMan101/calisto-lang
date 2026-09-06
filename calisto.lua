@@ -993,12 +993,82 @@ AST.print = function(ast)
     io.write(")")
 end
 
-Parser = {curr_tok,next_tok}
+Parser = {curr_tok,next_tok,line,col}
 
-Parser.error = function(error_msg)
-    print("[PARSER ERROR]")
-    Lexer.error(error_msg) 
-    -- TODO: this is probably wrong
+Parser.nicefy_expected = function(tag)
+    local nice_message = "a \""..tag.."\""
+    if tag == "NAME" then 
+        nice_message = "a identifier"
+    elseif tag == "STRING" then 
+        nice_message = "a string"
+    elseif tag == "NUMBER" then 
+        nice_message = "a number"
+    elseif tag == "EOF" then 
+        nice_message = "to reach the end of file"
+    end
+    return nice_message
+end
+
+Parser.nicefy_received = function(tok)
+    local nice_message = "got a \""..tok.tag.."\""
+    if tok.tag == "NAME" then
+        nice_message = "got a identifier \""..tok.val.."\""
+    elseif tok.tag == "STRING" then
+        local val = tok.val
+        if #val > 30 then
+            val = string.sub(val,1,25).."[...]"
+        end
+        nice_message = "got the string \""..val.."\""
+    elseif tok.tag == "NUMBER" then
+        nice_message = "got the number \""..tok.val.."\""
+    elseif tok.tag == "EOF" then
+        nice_message = "reached the end of file"
+    end
+    return nice_message
+end
+
+Parser.error = function(err_msg,pos)
+    local line = Parser.line
+    local col = Parser.col
+    if pos == 1 then
+        line = Parser.next_line
+        col = Parser.next_col
+    -- elseif pos == 2 then
+    --     local line = Parser.next_next_line
+    --     local col = Parser.next_next_col
+    end
+    print("[PARSER ERROR] "..err_msg .." at line ".. line .." position ".. col)
+    local err_line = Lexer.get_text_at_line(line)
+    local offset = col-1
+    if #err_line > 80 then
+        -- Error line is too big, so we truncate
+        local starting_col = col - 40
+        local ending_col = col + 40
+        local head = ""
+        local tail = ""
+
+        if starting_col <= 1 then 
+            starting_col = 1
+        else
+            head = "..."
+        end
+
+        if ending_col >= #err_line then 
+            ending_col = #err_line 
+        else
+            tail = "..."
+        end
+
+        offset = #head + (col - starting_col)
+        err_line = head..string.sub(err_line,starting_col,ending_col)..tail
+    end
+
+    print("near "..err_line)
+    io.write("     ")
+    for _=1,offset do
+        io.write(" ")
+    end
+    print("^")
 end
 
 Parser.peek = function(tag)
@@ -1011,6 +1081,10 @@ end
 
 Parser.advance = function()
     Parser.curr_tok  = Parser.next_tok
+    Parser.line = Parser.next_line
+    Parser.col = Parser.next_col
+    Parser.next_line = Lexer.start_line 
+    Parser.next_col = Lexer.start_col 
     Parser.next_tok  = Lexer.get_token()
 end
 
@@ -1019,7 +1093,9 @@ Parser.match = function(tag)
         Parser.advance()
         return true
     else
-        Parser.error("Expected a "..tag..",but got a "..Parser.curr_tok.tag.." instead")
+        nice_tag = Parser.nicefy_expected(tag)
+        nice_err = Parser.nicefy_received(Parser.curr_tok)
+        Parser.error("Expected "..nice_tag..", but "..nice_err.." instead",1)
         return false
     end
 end
@@ -1113,8 +1189,8 @@ Parser.args = function()
         return AST.Args(AST.String(val))
     else
         Parser.error(
-        "Expected arguments for a function or method."..
-        " Got a "..Parser.curr_tok.tag.." instead")
+        "Expected arguments for a function or method,"..
+        "but "..Parser.nicefy_received(Parser.curr_tok).." instead")
         return AST.Error()
     end
 end
@@ -1192,7 +1268,6 @@ Parser.expr_element = function()
         local expr = Parser.expr()
         if not Parser.match(")") then
             Parser.error("Unclosed parenthesis")
-            
             return AST.Error()
         end
         return expr
@@ -1203,13 +1278,13 @@ Parser.expr_element = function()
         local fieldlist = Parser.fieldlist()
         if not Parser.match("}") then
             Parser.error("Unterminated table constructor")
-            
             return AST.Error()
         end
         return AST.TableConstructor(fieldlist)
     else
-        Parser.error("Found a "..(Parser.curr_tok.tag).." where a expression was expected")
-        
+        Parser.error(
+            "Expected a expression, but "
+            ..Parser.nicefy_received(Parser.curr_tok).." instead",1)        
         return AST.Error()
     end
 end
@@ -1244,7 +1319,7 @@ Parser.expr12 = function()
     if Parser.peek("^") then
         Parser.advance() -- skip "..""
         e2 = Parser.expr12()
-        e1 = {tag="BinExpr",binop="^",e1=e1,e2=e2}
+        e1 = AST.BinExpr("^",e1,e2)
     end
     
     return e1
@@ -1293,7 +1368,7 @@ Parser.expr8 = function()
     if Parser.peek("..") then
         Parser.advance() -- skip "..""
         e2 = Parser.expr8()
-        e1 = AST.BinExpr(binop,e1,e2)
+        e1 = AST.BinExpr("..",e1,e2)
     end
     
     return e1
@@ -1432,8 +1507,9 @@ prefixexp ::= var | functioncall | `(` exp `)`
 Parser.var = function()
     if not Parser.peek("NAME") then
         Parser.error(
-            "Expected a variable name, but got a "
-            ..Parser.curr_tok.tag.." instead")
+            "Expected a variable name, but "
+            ..Parser.nicefy_received(Parser.curr_tok).." instead")
+        return AST.Error()
     end
     local identifier = Parser.prefixexpr()
     if Parser.peek("[") then
@@ -1470,7 +1546,8 @@ Parser.stmt = function()
         local expr_list = Parser.expr_list()
         return AST.AttrbStmt(var_list,expr_list)
     elseif true then 
-        Parser.error("Statement type not yet implemented")
+        Parser.error("Statement type not yet implemented",1)
+        Parser.advance()
         return AST.Error()
     else
         Parser.error("Invalid Statement")
@@ -1518,8 +1595,13 @@ end
 
 Parser.init = function(file_name,config)
     Lexer.init(file_name,config)
+    Parser.line = Lexer.start_line
+    Parser.col = Lexer.start_col
     Parser.curr_tok = Lexer.get_token()
+    Parser.next_line = Lexer.start_line
+    Parser.next_col = Lexer.start_col
     Parser.next_tok = Lexer.get_token()
+    -- Parser.error("Test")
 end
 
 Parser.test = function(file_name,config)

@@ -11,11 +11,12 @@ lexer_config.quiet  = true
 default_tests = {
     "tests/lista1-1.txt",
     "tests/lista1-2.txt",
-    "tests/expr.txt",
-    "tests/expr1.txt",
-    "tests/expr2.txt",
-    "tests/expr3.txt",
-    "tests/stmts.txt"
+    "tests/longexpr.txt",
+    "tests/exprs.txt",
+    "tests/stmts.txt",
+    "tests/empty.txt",
+    "tests/wrongstmt.txt",
+    "tests/unfinishedparen.txt"
 }
 
 help_msg = [[
