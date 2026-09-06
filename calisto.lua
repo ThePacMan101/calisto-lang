@@ -901,6 +901,42 @@ AST.VarArgParam = function(name)
     return {tag="VarArgParam",
     name=name}
 end
+AST.Field = function(key,val)
+    return {tag="Field",
+    key=key,val=val}
+end
+AST.FieldList = function(head,tail)
+    return {tag="FieldList",
+    head=head,tail=tail}
+end
+AST.LabelStmt = function(label)
+    return {tag="LabelStmt",
+    label=label}
+end
+AST.BreakStmt = function()
+    return {tag="Break"}
+end
+AST.GotoStmt = function(label)
+    return {tag="GotoStmt",
+    label=label}
+end
+AST.DoStmt = function(block)
+    return {tag="DoStmt",
+    block=block}
+end
+AST.WhileStmt = function(condition,body)
+    return {tag="WhileStmt",
+    condition=condition,body=body}
+end
+AST.RepeatStmt = function(body,condition)
+    return {tag="RepeatStmt",
+    body=body,condition=condition}
+end
+AST.IfStmt = function(condition,then_branch,else_branch)
+    return {tag="IfStmt",
+    condition=condition,then_branch=then_branch,else_branch=else_branch}
+end
+
 
 AST.print = function(ast)
     if ast == nil then io.write("ERROR") return end
@@ -910,7 +946,7 @@ AST.print = function(ast)
         io.write(", ")
         AST.print(ast.body)
     elseif ast.tag == "TableConstructor" then
-        io.write(ast.fieldlist)
+        AST.print(ast.fieldlist)
     elseif ast.tag == "BinExpr" then
         io.write(ast.binop)
         io.write(", ")
@@ -985,6 +1021,40 @@ AST.print = function(ast)
     elseif ast.tag == "VarArgParam" then
         AST.print(ast.name)
     elseif ast.tag == "Error" then
+        io.write("")
+    elseif ast.tag == "Field" then
+        AST.print(ast.key)
+        io.write(", ")
+        AST.print(ast.val)
+    elseif ast.tag == "FieldList" then
+        AST.print(ast.head)
+        io.write(", ")
+        AST.print(ast.tail)
+    elseif ast.tag == "LabelStmt" then
+        io.write(ast.label)
+    elseif ast.tag == "BreakStmt" then
+        io.write("")
+    elseif ast.tag == "GotoStmt" then
+        io.write(ast.label)
+    elseif ast.tag == "DoStmt" then
+        AST.print(ast.block)
+    elseif ast.tag == "WhileStmt" then
+        AST.print(ast.condition)
+        io.write(", ")
+        AST.print(ast.body)
+    elseif ast.tag == "RepeatStmt" then
+        AST.print(ast.body)
+        io.write(", ")
+        AST.print(ast.condition)
+    elseif ast.tag == "IfStmt" then
+        AST.print(ast.condition)
+        io.write(", then=")
+        AST.print(ast.then_branch)
+        io.write(", else=")
+        AST.print(ast.else_branch)
+    elseif ast.tag == "True" then
+        io.write("")
+    elseif ast.tag == "False" then
         io.write("")
     else
         io.write(ast.tag)
@@ -1072,7 +1142,7 @@ Parser.error = function(err_msg,pos)
 end
 
 Parser.peek = function(tag)
-    return tag == Parser.curr_tok.tag
+    return tag == Parser.curr_tok.tag 
 end
 
 Parser.peek_next = function(tag)
@@ -1085,9 +1155,8 @@ Parser.advance = function()
     Parser.col = Parser.next_col
     Parser.next_line = Lexer.start_line 
     Parser.next_col = Lexer.start_col 
-    Parser.next_tok  = Lexer.get_token()
+    Parser.next_tok  = Lexer.get_token() or Lexer.Token("Error")
 end
-
 Parser.match = function(tag)
     if Parser.peek(tag) then
         Parser.advance()
@@ -1099,10 +1168,64 @@ Parser.match = function(tag)
         return false
     end
 end
-
+--[[
+    fieldlist ::= field {fieldsep field} [fieldsep]
+    field ::= `[` exp `]` `=` exp | Name `=` exp | exp
+    fieldsep ::= `,` | `;`
+]]
+Parser.field = function()
+    -- Name `=` exp
+    if Parser.peek("NAME") and Parser.peek_next("=") then
+        key = AST.Name(Parser.curr_tok.val)
+        Parser.advance() -- Skip "NAME"
+        Parser.advance() -- Skip "="
+        val = Parser.expr()
+    -- `[` exp `]` `=` exp
+    elseif Parser.peek("[") then
+        Parser.advance() -- Skip "["
+        key = Parser.expr()
+        Parser.match("]")
+        Parser.match("=")
+        val = Parser.expr()
+    -- expr
+    elseif Parser.peek("nil") or Parser.peek("false") 
+    or     Parser.peek("true") or Parser.peek("NUMBER") 
+    or     Parser.peek("STRING") or Parser.peek("...") 
+    or     Parser.peek("function") or Parser.peek("NAME") 
+    or     Parser.peek("(") or Parser.peek("{") then
+        key = AST.Empty()
+        val = Parser.expr()
+    else
+        Parser.error("Invalid table field inside constructor")
+        return AST.Error()
+    end
+    return AST.Field(key,val)
+end
 Parser.fieldlist = function()
-    -- TODO
-    Parser.error("fieldlist not yet implemented")
+    if Parser.peek("}") then
+        return AST.Empty()
+    elseif 
+    -- Name `=` exp
+    Parser.peek("NAME") and Parser.peek_next("=") 
+    -- `[` exp `]` `=` exp
+    or     Parser.peek("[")
+    -- expr
+    or     Parser.peek("nil") or Parser.peek("false") 
+    or     Parser.peek("true") or Parser.peek("NUMBER") 
+    or     Parser.peek("STRING") or Parser.peek("...") 
+    or     Parser.peek("function") or Parser.peek("NAME") 
+    or     Parser.peek("(") or Parser.peek("{") then
+
+        local head = Parser.field()
+        local tail = AST.Empty()
+        if Parser.peek(",") or Parser.peek(";") then
+            Parser.advance() -- Skip "," or ";"
+            tail = Parser.fieldlist()
+        end
+        return AST.FieldList(head,tail)
+    end
+
+    Parser.error("Invalid table constructor")
     return AST.Error()
 end
 --[[
@@ -1172,7 +1295,6 @@ Parser.args = function()
             return AST.Args(AST.Empty())
         end
         local args = AST.Args(Parser.expr_list())
-        print("args tag: "..args.tag)
         Parser.match(")")
         return args
     elseif Parser.peek("{") then
@@ -1195,7 +1317,16 @@ Parser.args = function()
     end
 end
 Parser.prefixexpr = function()
-    local identifier = AST.Name(Parser.curr_tok.val)
+    if Parser.peek("(") then
+        Parser.advance() -- Skip "("
+        local expr = Parser.expr()
+        Parser.match(")")
+        return expr
+    end
+    local identifier
+    if Parser.peek("NAME") then
+        identifier = AST.Name(Parser.curr_tok.val)
+    end
     Parser.match("NAME")
     while Parser.peek("[")
     or    Parser.peek(".")
@@ -1263,18 +1394,10 @@ Parser.expr_element = function()
         local body = Parser.block()
         Parser.match("end")
         return AST.FuncDef(parlist,body)
-    elseif Parser.peek("(") then
-        Parser.advance()
-        local expr = Parser.expr()
-        if not Parser.match(")") then
-            Parser.error("Unclosed parenthesis")
-            return AST.Error()
-        end
-        return expr
-    elseif Parser.peek("NAME") then
+    elseif Parser.peek("NAME") or Parser.peek("(") then
         return Parser.prefixexpr()
     elseif Parser.peek("{") then
-        Parser.advance() -- skip {
+        Parser.advance() -- skip "{"
         local fieldlist = Parser.fieldlist()
         if not Parser.match("}") then
             Parser.error("Unterminated table constructor")
@@ -1537,14 +1660,131 @@ Parser.var_list = function()
     end
     return AST.VarList(head,tail)
 end
+Parser.elsestmt = function()
+    Parser.match("else")
+    return Parser.block()
+end
+Parser.elseifstmt = function()
+    if Parser.peek("else") then
+        return Parser.elsestmt()
+    end
+    Parser.match("elseif")
+    local condition = Parser.expr()
+    Parser.match("then")
+    local then_branch = Parser.block()
+    local else_branch = AST.Empty()
+    if Parser.peek("elseif") then
+        else_branch = Parser.elseifstmt()
+    elseif Parser.peek("else") then
+        else_branch = Parser.elsestmt()
+    end
+    return AST.IfStmt(
+        condition,
+        then_branch,
+        else_branch
+    ) 
+end
+Parser.ifstmt = function()
+    Parser.match("if")
+    local condition = Parser.expr()
+    Parser.match("then")
+    local then_branch = Parser.block()
+    local else_branch = AST.Empty()
+    if Parser.peek("elseif") or Parser.peek("else") then
+        else_branch = Parser.elseifstmt()
+    end
+    Parser.match("end")
+    return AST.IfStmt(condition,then_branch,else_branch)
+end
 Parser.stmt = function()
     -- TODO: other types of stmts
-    -- TODO: remove expression stmts
-    if Parser.peek("NAME") then
-        local var_list = Parser.var_list()
-        Parser.match("=")
-        local expr_list = Parser.expr_list()
-        return AST.AttrbStmt(var_list,expr_list)
+    if Parser.peek("::") then
+        Parser.match("::")
+        local label = AST.Error()
+        if Parser.peek("NAME") then
+            label = AST.LabelStmt(Parser.curr_tok.val)
+        end
+        Parser.match("NAME") -- Skip "NAME"
+        Parser.match("::")
+        return label
+    elseif Parser.peek("break") then
+        Parser.advance()
+        return AST.BreakStmt()
+    elseif Parser.peek("goto") then
+        Parser.advance() -- Skip "goto"
+        local goto_stmt
+        if Parser.peek("NAME") then
+            goto_stmt = AST.GotoStmt(Parser.curr_tok.val)
+        end
+        Parser.match("NAME")
+        return goto_stmt
+    elseif Parser.peek("do") then
+        Parser.advance() -- Skip "do"
+        local block = Parser.block()
+        Parser.match("end")
+        return AST.DoStmt(block)
+    elseif Parser.peek("while") then
+        Parser.advance() -- Skip "while"
+        local condition = Parser.expr()
+        Parser.match("do")
+        local body = Parser.block()
+        Parser.match("end")
+        return AST.WhileStmt(condition,body)
+    elseif Parser.peek("repeat") then
+        Parser.advance() -- Skip "repeat"
+        local body = Parser.block()
+        Parser.match("until")
+        local condition = Parser.expr()
+        return AST.RepeatStmt(body,condition)
+    elseif Parser.peek("if") then
+        return Parser.ifstmt()
+    elseif Parser.peek("for") then
+        -- TODO implement for loops. Tip: use while!
+        -- for i=fst,lst,inc do body end
+        -- is converted to
+        -- do local i=fst while i<=lst do body;i = i + inc end end
+        Parser.advance() -- Skip "for"
+        if Parser.peek("NAME") and Parser.peek_next("=") then
+            Parser.error("For Loops not yet implemented")
+            Parser.advance()
+        elseif Parser.peek("NAME") then
+            Parser.error("For Loops not yet implemented")
+            Parser.advance()
+        else
+            Parser.error("Invalid for loop iterator")
+            return AST.Error()
+        end
+        return AST.Error()
+    elseif Parser.peek("function") then
+        -- TODO implement function declarations,
+        -- function f() body end
+        -- is converted to:
+        -- local f; f = function() body end
+        
+        Parser.error("function definitions without lambdas are not yet implemented")
+        return AST.Error()
+    elseif Parser.peek("local") then
+        -- TODO: implement local variables and functions
+        Parser.error("local keyword is not yet implemented")
+        return AST.Error()
+    elseif Parser.peek("global") then
+        -- TODO: implement global variables and functions
+        -- TODO: implement the "global [attrib] *" construction
+        Parser.error("global keyword is not yet implemented")
+        return AST.Error()
+    elseif Parser.peek("NAME") or Parser.peek("(") then
+        local identifier = Parser.prefixexpr()
+        local var_list = AST.VarList(identifier,AST.Empty())
+        if Parser.peek(",") then
+            Parser.advance() -- Skip ","
+            var_list = AST.VarList(identifier,Parser.var_list())
+        end
+        if Parser.peek("=") then
+            Parser.advance() -- Skip "="
+            local expr_list = Parser.expr_list()
+            return AST.AttrbStmt(var_list,expr_list)
+        end
+        return identifier
     elseif true then 
         Parser.error("Statement type not yet implemented",1)
         Parser.advance()
@@ -1566,13 +1806,12 @@ Parser.stmt_list = function()
     or Parser.peek("do")
     or Parser.peek("goto")
     or Parser.peek("break")
-    or Parser.peek(":") -- lable ::name::
+    or Parser.peek("::") -- lable ::name::
     or Parser.peek("NAME") -- for functioncalls and varlist
     or Parser.peek("(") -- for prefixexp
     then
         stmts = AST.StmtList(Parser.stmt(),Parser.stmt_list())
-    end
-    
+    end    
     return stmts
 end
 Parser.block = function()
@@ -1597,11 +1836,10 @@ Parser.init = function(file_name,config)
     Lexer.init(file_name,config)
     Parser.line = Lexer.start_line
     Parser.col = Lexer.start_col
-    Parser.curr_tok = Lexer.get_token()
+    Parser.curr_tok = Lexer.get_token() or Lexer.Token("Error")
     Parser.next_line = Lexer.start_line
     Parser.next_col = Lexer.start_col
-    Parser.next_tok = Lexer.get_token()
-    -- Parser.error("Test")
+    Parser.next_tok = Lexer.get_token() or Lexer.Token("Error")
 end
 
 Parser.test = function(file_name,config)

@@ -1,0 +1,41 @@
+if cond1 then x=1 x=2 x=3 end
+_=[[
+
+]]
+if cond1 then
+    x = 1
+else
+    x = 2
+end
+_=[[
+
+]]
+if cond1 then
+    x = 1
+elseif cond2 then
+    x = 2
+end
+_=[[
+
+]]
+if cond1 then
+    x = 1
+elseif cond2 then
+    x = 2
+else
+    x = 3
+end
+_=[[
+
+]]
+if cond1 then
+    x = 1
+elseif cond2 then
+    x = 2
+else 
+    if cond3 then 
+        y = 1 
+    else
+        y = 2
+    end
+end

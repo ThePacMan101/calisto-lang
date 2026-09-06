@@ -1,0 +1,15 @@
+while true do
+    print("forever")
+end
+_=[[
+
+]]
+repeat
+    print("forever")
+until true
+_=[[
+    
+]]
+do
+    print("once")
+end

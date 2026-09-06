@@ -16,7 +16,11 @@ default_tests = {
     "tests/stmts.txt",
     "tests/empty.txt",
     "tests/wrongstmt.txt",
-    "tests/unfinishedparen.txt"
+    "tests/unfinishedparen.txt",
+    "tests/fieldlist.txt",
+    "tests/goto.txt",
+    "tests/loops.txt",
+    "tests/ifs.txt"
 }
 
 help_msg = [[

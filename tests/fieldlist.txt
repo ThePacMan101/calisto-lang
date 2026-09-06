@@ -1,0 +1,45 @@
+empty_table = {}
+_=[[
+
+]]
+xs = {1,2,3}
+_=[[
+    
+]]
+ys = {y0="orange",y1="blue",y2="maroon"}
+_=[[
+    
+]]
+shape = {tag=tag ; ["color"]=color() , [foo{type="bar"}]=10}
+_=[[
+    
+]]
+tree = {
+    tag="BinExpr", 
+    op="+",
+    e1={tag="Number",val=15},
+    e2={tag="UnaryExpr",op="-",val=10}
+}
+_=[[
+
+]]
+super = {{{{{{{{inner=nil}}}}}}}}
+_=[[
+
+]]
+bar = baz{}
+_=[[
+
+]]
+foo1, foo2 = bar {
+    config={
+        verbose=true,
+        color=false
+    } ;
+    payload=0xFFFF ,
+    0,1,2,3,4 -- varargs
+}
+_=[[
+
+]]
+weird = {0,1,2,tag1="ok",3,4,5}
