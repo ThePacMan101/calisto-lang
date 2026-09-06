@@ -1074,7 +1074,7 @@ Parser.nicefy_expected = function(tag)
     elseif tag == "NUMBER" then 
         nice_message = "a number"
     elseif tag == "EOF" then 
-        nice_message = "to reach the end of file"
+        nice_message = "to reach the end of file" 
     end
     return nice_message
 end
@@ -1093,6 +1093,8 @@ Parser.nicefy_received = function(tok)
         nice_message = "got the number \""..tok.val.."\""
     elseif tok.tag == "EOF" then
         nice_message = "reached the end of file"
+    elseif tok.tag == "Error" then
+        nice_message = "got a syntax error"
     end
     return nice_message
 end
