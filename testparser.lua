@@ -20,6 +20,8 @@ default_tests = {
     "tests/fieldlist.txt",
     "tests/goto.txt",
     "tests/loops.txt",
+    "tests/prog.txt",
+    "tests/semicolonstmt.txt",
     "tests/ifs.txt"
 }
 

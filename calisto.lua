@@ -938,38 +938,44 @@ AST.IfStmt = function(condition,then_branch,else_branch)
 end
 
 
-AST.print = function(ast)
+AST.print = function(ast,identation)
+    local identation = identation or 0
+    local ident = function()
+        io.write(string.rep("\t",identation))
+    end
     if ast == nil then io.write("ERROR") return end
     io.write(ast.tag.."(")
     if ast.tag == "FuncDef" then
-        AST.print(ast.parlist)
+        AST.print(ast.parlist,identation)
         io.write(", ")
-        AST.print(ast.body)
+        AST.print(ast.body,identation)
     elseif ast.tag == "TableConstructor" then
-        AST.print(ast.fieldlist)
+        AST.print(ast.fieldlist,identation)
     elseif ast.tag == "BinExpr" then
         io.write(ast.binop)
         io.write(", ")
-        AST.print(ast.e1)
+        AST.print(ast.e1,identation)
         io.write(", ")
-        AST.print(ast.e2)
+        AST.print(ast.e2,identation)
     elseif ast.tag == "UnaryExpr" then
         io.write(ast.unop)
-        AST.print(ast.e)
+        AST.print(ast.e,identation)
     elseif ast.tag == "ExprList" then
-        AST.print(ast.head)
+        AST.print(ast.head,identation)
         io.write(", ")
-        AST.print(ast.tail)
+        AST.print(ast.tail,identation)
     elseif ast.tag == "StmtList" then
-        AST.print(ast.head)
+        io.write("\n")
+        ident()
+        AST.print(ast.head,identation+1)
         io.write(", ")
-        AST.print(ast.tail)
+        AST.print(ast.tail,identation)
     elseif ast.tag == "Block" then
-        AST.print(ast.stmt_list)
+        AST.print(ast.stmt_list,identation)
         io.write(", ")
-        AST.print(ast.retstmt)
+        AST.print(ast.retstmt,identation)
     elseif ast.tag == "Chunk" then
-        AST.print(ast.block)
+        AST.print(ast.block,identation)
     elseif ast.tag == "Number" then
         io.write(ast.val)
     elseif ast.tag == "String" then
@@ -981,83 +987,84 @@ AST.print = function(ast)
     elseif ast.tag == "Nil" then
         io.write("")
     elseif ast.tag == "TableIndex" then
-        AST.print(ast.identifier)
+        AST.print(ast.identifier,identation)
         io.write(", ")
         AST.print(ast.index)
     elseif ast.tag == "TableField" then
-        AST.print(ast.identifier)
+        AST.print(ast.identifier,identation)
         io.write(", ")
-        AST.print(ast.field)
+        AST.print(ast.field,identation)
     elseif ast.tag == "MethodCall" then
-        AST.print(ast.identifier)
+        AST.print(ast.identifier,identation)
         io.write(", ")
-        AST.print(ast.method)
+        AST.print(ast.method,identation)
         io.write(", ")
-        AST.print(ast.args)
+        AST.print(ast.args,identation)
     elseif ast.tag == "FunctionCall" then
-        AST.print(ast.identifier)
+        AST.print(ast.identifier,identation)
         io.write(", ")
-        AST.print(ast.args)
+        AST.print(ast.args,identation)
     elseif ast.tag == "Args" then
-        AST.print(ast.args)
+        AST.print(ast.args,identation)
     elseif ast.tag == "VarList" then
-        AST.print(ast.head)
+        AST.print(ast.head,identation)
         io.write(", ")
-        AST.print(ast.tail)
+        AST.print(ast.tail,identation)
     elseif ast.tag == "Var" then
         AST.print(ast.identifier)
     elseif ast.tag == "AttrbStmt" then
-        AST.print(ast.var_list)
+        AST.print(ast.var_list,identation)
         io.write(", ")
-        AST.print(ast.expr_list)
+        AST.print(ast.expr_list,identation)
     elseif ast.tag == "Params" then
-        AST.print(ast.name_list)
+        AST.print(ast.name_list,identation)
         io.write(", ")
-        AST.print(ast.vararg)
+        AST.print(ast.vararg,identation)
     elseif ast.tag == "NameList" then
-        AST.print(ast.head)
+        AST.print(ast.head,identation)
         io.write(", ")
-        AST.print(ast.tail)
+        AST.print(ast.tail,identation)
     elseif ast.tag == "VarArgParam" then
-        AST.print(ast.name)
+        AST.print(ast.name,identation)
     elseif ast.tag == "Error" then
         io.write("")
     elseif ast.tag == "Field" then
-        AST.print(ast.key)
+        AST.print(ast.key,identation)
         io.write(", ")
-        AST.print(ast.val)
+        AST.print(ast.val,identation)
     elseif ast.tag == "FieldList" then
-        AST.print(ast.head)
+        AST.print(ast.head,identation)
         io.write(", ")
-        AST.print(ast.tail)
+        AST.print(ast.tail,identation)
     elseif ast.tag == "LabelStmt" then
-        io.write(ast.label)
+        io.write(ast.label,identation)
     elseif ast.tag == "BreakStmt" then
         io.write("")
     elseif ast.tag == "GotoStmt" then
         io.write(ast.label)
     elseif ast.tag == "DoStmt" then
-        AST.print(ast.block)
+        AST.print(ast.block,identation)
     elseif ast.tag == "WhileStmt" then
-        AST.print(ast.condition)
+        AST.print(ast.condition,identation)
         io.write(", ")
-        AST.print(ast.body)
+        AST.print(ast.body,identation)
     elseif ast.tag == "RepeatStmt" then
-        AST.print(ast.body)
+        AST.print(ast.body,identation)
         io.write(", ")
-        AST.print(ast.condition)
+        AST.print(ast.condition,identation)
     elseif ast.tag == "IfStmt" then
-        AST.print(ast.condition)
+        AST.print(ast.condition,identation)
         io.write(", then=")
-        AST.print(ast.then_branch)
+        AST.print(ast.then_branch,identation)
         io.write(", else=")
-        AST.print(ast.else_branch)
+        AST.print(ast.else_branch,identation)
     elseif ast.tag == "True" then
         io.write("")
     elseif ast.tag == "False" then
         io.write("")
     else
-        io.write(ast.tag)
+        -- should be unreachable
+        io.write("[UNHANDLED AST NODE \""..ast.tag.."\"]")
     end
 
     io.write(")")
@@ -1700,10 +1707,28 @@ Parser.ifstmt = function()
 end
 Parser.stmt = function()
     -- TODO: other types of stmts
-    if Parser.peek(";") then
+    --[[if Parser.peek(";") then
         Parser.advance() -- Skip ";"
-        return Parser.stmt()
-    elseif Parser.peek("::") then
+        if Parser.peek("local")
+        or Parser.peek(";")
+        or Parser.peek("global")
+        or Parser.peek("function")
+        or Parser.peek("for")
+        or Parser.peek("if")
+        or Parser.peek("repeat")
+        or Parser.peek("while")
+        or Parser.peek("do")
+        or Parser.peek("goto")
+        or Parser.peek("break")
+        or Parser.peek("::") -- lable ::name::
+        or Parser.peek("NAME") -- for functioncalls and varlist
+        or Parser.peek("(") -- for prefixexp
+        then
+            return Parser.stmt()
+        else
+            return AST.Empty()
+        end
+    elseif ]]if Parser.peek("::") then
         Parser.match("::")
         local label = AST.Error()
         if Parser.peek("NAME") then
@@ -1803,21 +1828,24 @@ Parser.stmt = function()
 end
 Parser.stmt_list = function()
     local stmts = AST.Empty()
-    if Parser.peek("local")
-    or Parser.peek(";")
-    or Parser.peek("global")
-    or Parser.peek("function")
-    or Parser.peek("for")
-    or Parser.peek("if")
-    or Parser.peek("repeat")
-    or Parser.peek("while")
-    or Parser.peek("do")
-    or Parser.peek("goto")
-    or Parser.peek("break")
-    or Parser.peek("::") -- lable ::name::
-    or Parser.peek("NAME") -- for functioncalls and varlist
-    or Parser.peek("(") -- for prefixexp
-    then
+    if Parser.peek(";") then
+        -- ; is a special case, when I see it, just skip it
+        Parser.advance()
+        return Parser.stmt_list()
+    elseif Parser.peek("local")
+    or     Parser.peek("global")
+    or     Parser.peek("function")
+    or     Parser.peek("for")
+    or     Parser.peek("if")
+    or     Parser.peek("repeat")
+    or     Parser.peek("while")
+    or     Parser.peek("do")
+    or     Parser.peek("goto")
+    or     Parser.peek("break")
+    or     Parser.peek("::") -- lable ::name::
+    or     Parser.peek("NAME") -- for functioncalls and varlist
+    or     Parser.peek("(") -- for prefixexp
+    then        
         stmts = AST.StmtList(Parser.stmt(),Parser.stmt_list())
     end    
     return stmts
