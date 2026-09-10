@@ -22,6 +22,8 @@ default_tests = {
     "tests/loops.txt",
     "tests/prog.txt",
     "tests/semicolonstmt.txt",
+    "tests/functions.txt",
+    "tests/globalslocals.txt",
     "tests/ifs.txt"
 }
 

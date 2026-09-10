@@ -1,0 +1,7 @@
+x = 1
+local x = 1
+local x <const> = 1
+local x,y = 1,2
+local <const> x,y = 1,2
+local x <const> , y <close> = 1,2
+local <const> x <const> , y <close> = 1,2

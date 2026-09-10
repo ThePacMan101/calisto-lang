@@ -340,6 +340,7 @@ Lexer.get_token = function()
     elseif curr_char == "~" then
         Lexer.next()
         if Lexer.peek() == "=" then
+            Lexer.next()
             return Lexer.Token("~=")
         else 
             return Lexer.Token("~")
@@ -936,7 +937,38 @@ AST.IfStmt = function(condition,then_branch,else_branch)
     return {tag="IfStmt",
     condition=condition,then_branch=then_branch,else_branch=else_branch}
 end
+AST.GlobalDecl = function(var_list,first_attribute,attribute_list,expr_list)
+    return {tag="GlobalDecl",
+        var_list=var_list,
+        first_attribute=first_attribute,
+        attribute_list=attribute_list,
+        expr_list=expr_list
+    }
+end
+AST.GlobalStar = function(attribute)
+    return{tag="GlobalStar",
+    attribute=attribute}
+end
+AST.LocalDecl = function(var_list,first_attribute,attribute_list,expr_list)
+    return {tag="LocalDecl",
+        var_list=var_list,
+        first_attribute=first_attribute,
+        attribute_list=attribute_list,
+        expr_list=expr_list
+    }
+end
 
+
+AST.concat_lists = function(list1,list2)
+    if list1.tag == "Empty" then
+        return list2
+    end
+    return {
+        tag=list1.tag,
+        head=list1.head,
+        tail= AST.concat_lists(list1.tail,list2)
+    }
+end
 
 AST.print = function(ast,identation)
     local identation = identation or 0
@@ -959,6 +991,7 @@ AST.print = function(ast,identation)
         AST.print(ast.e2,identation)
     elseif ast.tag == "UnaryExpr" then
         io.write(ast.unop)
+        io.write(", ")
         AST.print(ast.e,identation)
     elseif ast.tag == "ExprList" then
         AST.print(ast.head,identation)
@@ -1062,6 +1095,24 @@ AST.print = function(ast,identation)
         io.write("")
     elseif ast.tag == "False" then
         io.write("")
+    elseif ast.tag == "GlobalDecl" then
+        AST.print(ast.var_list)
+        io.write(", ")
+        AST.print(ast.first_attribute)
+        io.write(", ")
+        AST.print(ast.attribute_list)
+        io.write(", ")
+        AST.print(ast.expr_list)
+    elseif ast.tag == "GlobalStar" then
+        AST.print(ast.attribute)
+    elseif ast.tag == "LocalDecl" then
+        AST.print(ast.var_list)
+        io.write(", ")
+        AST.print(ast.first_attribute)
+        io.write(", ")
+        AST.print(ast.attribute_list)
+        io.write(", ")
+        AST.print(ast.expr_list)
     else
         -- should be unreachable
         io.write("[UNHANDLED AST NODE \""..ast.tag.."\"]")
@@ -1325,6 +1376,14 @@ Parser.args = function()
         return AST.Error()
     end
 end
+Parser.funcbody = function()
+    Parser.match("(")
+    local parlist = Parser.parlist()
+    Parser.match(")")
+    local body = Parser.block()
+    Parser.match("end")
+    return AST.FuncDef(parlist,body)
+end
 Parser.prefixexpr = function()
     if Parser.peek("(") then
         Parser.advance() -- Skip "("
@@ -1397,12 +1456,7 @@ Parser.expr_element = function()
         return AST.Elipsis()
     elseif Parser.peek("function") then
         Parser.advance() -- Skip "function"
-        Parser.match("(")
-        local parlist = Parser.parlist()
-        Parser.match(")")
-        local body = Parser.block()
-        Parser.match("end")
-        return AST.FuncDef(parlist,body)
+        return Parser.funcbody()
     elseif Parser.peek("NAME") or Parser.peek("(") then
         return Parser.prefixexpr()
     elseif Parser.peek("{") then
@@ -1415,7 +1469,7 @@ Parser.expr_element = function()
         return AST.TableConstructor(fieldlist)
     else
         Parser.error(
-            "Expected a expression, but "
+            "Expected an expression, but "
             ..Parser.nicefy_received(Parser.curr_tok).." instead",1)        
         return AST.Error()
     end
@@ -1461,8 +1515,8 @@ Parser.expr11 = function()
     or Parser.peek("not")
     or Parser.peek("#")
     or Parser.peek("~") then
-        Parser.advance()
         local unop = Parser.curr_tok.tag
+        Parser.advance()
         local e = Parser.expr11()
         return AST.UnaryExpr(unop,e)
     end
@@ -1635,6 +1689,10 @@ varlist ::= var {`,` var}
 var ::=  Name | prefixexp `[` exp `]` | prefixexp `.` Name 
 
 prefixexp ::= var | functioncall | `(` exp `)`
+
+attnamelist ::=  [attrib] Name [attrib] {`,` Name [attrib]}
+
+attrib ::= `<` Name `>`
 ]]
 Parser.var = function()
     if not Parser.peek("NAME") then
@@ -1705,30 +1763,19 @@ Parser.ifstmt = function()
     Parser.match("end")
     return AST.IfStmt(condition,then_branch,else_branch)
 end
+Parser.attribute = function()
+    Parser.match("<")
+    local attribute = AST.Error()
+    if Parser.peek("NAME") then
+        attribute = AST.Name(Parser.curr_tok.val)
+    end
+    Parser.match("NAME")
+    Parser.match(">")
+    return attribute
+end
 Parser.stmt = function()
     -- TODO: other types of stmts
-    --[[if Parser.peek(";") then
-        Parser.advance() -- Skip ";"
-        if Parser.peek("local")
-        or Parser.peek(";")
-        or Parser.peek("global")
-        or Parser.peek("function")
-        or Parser.peek("for")
-        or Parser.peek("if")
-        or Parser.peek("repeat")
-        or Parser.peek("while")
-        or Parser.peek("do")
-        or Parser.peek("goto")
-        or Parser.peek("break")
-        or Parser.peek("::") -- lable ::name::
-        or Parser.peek("NAME") -- for functioncalls and varlist
-        or Parser.peek("(") -- for prefixexp
-        then
-            return Parser.stmt()
-        else
-            return AST.Empty()
-        end
-    elseif ]]if Parser.peek("::") then
+    if Parser.peek("::") then
         Parser.match("::")
         local label = AST.Error()
         if Parser.peek("NAME") then
@@ -1775,8 +1822,55 @@ Parser.stmt = function()
         -- do local i=fst while i<=lst do body;i = i + inc end end
         Parser.advance() -- Skip "for"
         if Parser.peek("NAME") and Parser.peek_next("=") then
-            Parser.error("For Loops not yet implemented")
-            Parser.advance()
+            local idx = AST.Name(Parser.curr_tok.val)
+            Parser.advance() -- Skip "NAME"
+            Parser.advance() -- Skip "="
+            local fst = Parser.expr()
+            Parser.match(",")
+            local lst = Parser.expr()
+            local inc = AST.Number(1)
+            if Parser.peek(",") then
+                Parser.advance() -- Skip ","
+                inc = Parser.expr()
+            end
+            if not Parser.match("do") then
+                Parser.error("Expected \"do\" after for loop header, but "
+                ..Parser.nicefy_received(Parser.curr_tok))
+            end
+            local body = Parser.block()
+            if not Parser.match("end") then
+                Parser.error("Unclosed for loop")
+            end
+            -- (inc > 0 and idx <= lst) or (inc <=0 and idx >= fst)
+            local condition = AST.BinExpr(
+                "or",
+                AST.BinExpr(
+                    "and",
+                    AST.BinExpr(">",inc,AST.Number(0)),
+                    AST.BinExpr("<=",idx,lst)
+                ),
+                AST.BinExpr(
+                    "and",
+                    AST.BinExpr("<=",inc,AST.Number(0)),
+                    AST.BinExpr(">=",idx,lst)
+                )
+            )
+            inc = AST.ExprList(AST.BinExpr("+",idx,inc),AST.Empty())
+            idx = AST.VarList(idx,AST.Empty())
+            fst = AST.ExprList(fst,AST.Empty())
+            lst = AST.ExprList(lst,AST.Empty())
+
+            local new_body = AST.Block(
+                AST.concat_lists(body.stmt_list,AST.StmtList(AST.AttrbStmt(idx,inc),AST.Empty())),
+                body.retstmt
+            )
+            
+            return AST.DoStmt(AST.Block(
+            AST.StmtList(AST.LocalDecl(idx,AST.Empty(),AST.NameList(AST.Empty(),AST.Empty()),fst),
+            AST.StmtList(AST.WhileStmt(condition,new_body),
+            AST.Empty()
+            ))    
+            ,AST.Empty()))            
         elseif Parser.peek("NAME") then
             Parser.error("For Loops not yet implemented")
             Parser.advance()
@@ -1786,23 +1880,157 @@ Parser.stmt = function()
         end
         return AST.Error()
     elseif Parser.peek("function") then
-        -- TODO implement function declarations,
-        -- function f() body end
-        -- is converted to:
-        -- local f; f = function() body end
-        
-        Parser.error("function definitions without lambdas are not yet implemented",1)
-        return AST.Error()
+        Parser.advance() -- Skip "function"
+        local identifier = AST.Error()
+        if Parser.peek("NAME") then
+            identifier = AST.Name(Parser.curr_tok.val)
+        end
+        Parser.match("NAME")
+        local funcdef = Parser.funcbody()
+        -- tranlates: 
+        -- function foo() body end
+        -- to:
+        -- foo = function() body end
+        return AST.AttrbStmt(
+            AST.VarList(identifier,AST.Empty()), --LHS
+            AST.ExprList(funcdef,AST.Empty()) --RHS
+        )
     elseif Parser.peek("local") then
-        -- TODO: implement local variables and functions
-        Parser.error("local keyword is not yet implemented",1)
-        Parser.advance()
+        Parser.advance() -- Skip "local"
+        if Parser.peek("function") then
+            Parser.advance() -- Skip "function"
+            local identifier = AST.Error()
+            if Parser.peek("NAME") then
+                identifier = AST.Name(Parser.curr_tok.val)
+            end
+            Parser.match("NAME")
+            local funcdef = Parser.funcbody()
+            -- translates: 
+            -- local function foo() body end
+            -- to:
+            -- local foo; foo = function() body end
+            local var_list = AST.VarList(identifier,AST.Empty())
+            local attrb_stmt = AST.AttrbStmt(
+                var_list, --LHS
+                AST.ExprList(funcdef,AST.Empty()) --RHS
+            )
+            return AST.StmtList(
+                --          variables          attributes                               initial values
+                AST.LocalDecl(var_list,AST.Empty(),AST.NameList(AST.Empty(),AST.Empty()),AST.Empty()),
+                AST.StmtList(attrb_stmt,AST.Empty())
+            )
+        elseif Parser.peek("<") or Parser.peek("NAME") then
+            local var_list = AST.Empty()
+            local first_attribute = AST.Empty()
+            local attribute_list = AST.Empty()
+            local expr_list = AST.Empty()
+            if Parser.peek("<") then
+                first_attribute = Parser.attribute()
+            end
+            repeat
+                if Parser.peek(",") then Parser.advance() end
+                local identifier = AST.VarList(AST.Error(),AST.Empty())
+                if Parser.peek("NAME") then
+                    identifier = AST.VarList(AST.Name(Parser.curr_tok.val),AST.Empty())
+                end
+                Parser.match("NAME")
+                local attribute = AST.NameList(AST.Empty(),AST.Empty())
+                if Parser.peek("<") then
+                    attribute = AST.NameList(Parser.attribute(),AST.Empty())
+                end
+                var_list = AST.concat_lists(var_list,identifier)
+                attribute_list = AST.concat_lists(attribute_list,attribute)
+            until not Parser.peek(",")
+
+            if not Parser.peek("=") then
+                return AST.LocalDecl(
+                    var_list,first_attribute,attribute_list,AST.Empty()
+                )
+            end
+
+            Parser.match("=")
+
+            return AST.LocalDecl(
+                var_list,first_attribute,attribute_list,Parser.expr_list()
+            )
+        else
+            Parser.error(
+                "Expected a variable or a function declaration"..
+                " after \"local\", but "
+                ..nicefy_received(Parser.curr_tok).." instead")
+        end
+
         return AST.Error()
     elseif Parser.peek("global") then
-        -- TODO: implement global variables and functions
-        -- TODO: implement the "global [attrib] *" construction
-        Parser.error("global keyword is not yet implemented",1)
-        Parser.advance()
+        Parser.advance() -- Skip "global"
+        if Parser.peek("function") then
+            Parser.advance() -- Skip "function"
+            local identifier = AST.Error()
+            if Parser.peek("NAME") then
+                identifier = AST.Name(Parser.curr_tok.val)
+            end
+            Parser.match("NAME")
+            local funcdef = Parser.funcbody()
+            -- translates: 
+            -- global function foo() body end
+            -- to:
+            -- global foo; foo = function() body end
+            local var_list = AST.VarList(identifier,AST.Empty())
+            local attrb_stmt = AST.AttrbStmt(
+                var_list, --LHS
+                AST.ExprList(funcdef,AST.Empty()) --RHS
+            )
+            return AST.StmtList(
+                --          variables          attributes                               initial values
+                AST.GlobalDecl(var_list,AST.Empty(),AST.NameList(AST.Empty(),AST.Empty()),AST.Empty()),
+                AST.StmtList(attrb_stmt,AST.Empty())
+            )
+        elseif Parser.peek("*") then
+            return AST.GlobalStar(AST.Empty())
+        elseif Parser.peek("<") or Parser.peek("NAME") then
+            local var_list = AST.Empty()
+            local first_attribute = AST.Empty()
+            local attribute_list = AST.Empty()
+            local expr_list = AST.Empty()
+            if Parser.peek("<") then
+                first_attribute = Parser.attribute()
+                if Parser.peek("*") then
+                    Parser.advance()
+                    return AST.GlobalStar(first_attribute)
+                end
+            end
+            repeat
+                if Parser.peek(",") then Parser.advance() end
+                local identifier = AST.VarList(AST.Error(),AST.Empty())
+                if Parser.peek("NAME") then
+                    identifier = AST.VarList(AST.Name(Parser.curr_tok.val),AST.Empty())
+                end
+                Parser.match("NAME")
+                local attribute = AST.NameList(AST.Empty(),AST.Empty())
+                if Parser.peek("<") then
+                    attribute = AST.NameList(AST.attribute(),AST.Empty())
+                end
+                var_list = AST.concat_lists(var_list,identifier)
+                attribute_list = AST.concat_lists(attribute_list,attribute)
+            until not Parser.peek(",")
+
+            if not Parser.peek("=") then
+                return AST.GlobalDecl(
+                    var_list,first_attribute,attribute_list,AST.Empty()
+                )
+            end
+
+            Parser.match("=")
+
+            return AST.GlobalDecl(
+                var_list,first_attribute,attribute_list,Parser.expr_list()
+            )
+        else
+            Parser.error(
+                "Expected a variable or a function declaration"..
+                " after \"local\", but "
+                ..nicefy_received(Parser.curr_tok).." instead")
+        end
         return AST.Error()
     elseif Parser.peek("NAME") or Parser.peek("(") then
         local identifier = Parser.prefixexpr()
@@ -1842,11 +2070,20 @@ Parser.stmt_list = function()
     or     Parser.peek("do")
     or     Parser.peek("goto")
     or     Parser.peek("break")
-    or     Parser.peek("::") -- lable ::name::
-    or     Parser.peek("NAME") -- for functioncalls and varlist
-    or     Parser.peek("(") -- for prefixexp
-    then        
-        stmts = AST.StmtList(Parser.stmt(),Parser.stmt_list())
+    or     Parser.peek("::")
+    or     Parser.peek("NAME")
+    or     Parser.peek("(")
+    then
+        local stmt = Parser.stmt()
+        -- for syntatic sugaring reasons, Parser.stmt() 
+        -- could return a StmtList
+        -- so we concatenate instead in that case
+        -- assuring that every head is a single stmt
+        if stmt.tag == "StmtList" then
+            stmts = AST.concat_lists(stmt,Parser.stmt_list())
+        else
+            stmts = AST.StmtList(stmt,Parser.stmt_list())
+        end
     end    
     return stmts
 end
@@ -1856,7 +2093,21 @@ Parser.block = function()
     local retstmt = AST.Empty()
     if Parser.peek("return") then
         Parser.advance() -- Skip "return"
-        retstmt = Parser.expr_list()
+        -- if there is an expression, that is the return value
+        -- otherwise, just return nothing
+        if Parser.peek("nil") 
+        or Parser.peek("false") 
+        or Parser.peek("true") 
+        or Parser.peek("NUMBER") 
+        or Parser.peek("STRING") 
+        or Parser.peek("...") 
+        or Parser.peek("function") 
+        or Parser.peek("NAME")
+        or Parser.peek("{") then
+            retstmt = Parser.expr_list()
+        else
+            retstmt = AST.Empty()
+        end
     end
     if Parser.peek(";") then
         Parser.advance() -- Skip ";"

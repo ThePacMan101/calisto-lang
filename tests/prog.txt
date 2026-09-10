@@ -36,3 +36,15 @@ Lexer.init = function(file_name,config)
     return true
 
 end
+
+Lexer.print_token = function(tok)
+    if Lexer.config.quiet then return end
+    if not tok then
+        print(Lexer.start_line,Lexer.start_col)
+        return 
+    end
+    print(Lexer.start_line,Lexer.start_col,tok.tag)
+    if tok.val then
+        print(tok.val)
+    end
+end
