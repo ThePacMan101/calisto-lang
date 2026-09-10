@@ -863,10 +863,6 @@ AST.ExprList = function(head,tail)
     return {tag="ExprList",
     head=head,tail=tail}
 end
-AST.Var = function(identifier)
-    return {tag="Var",
-    identifier=identifier}
-end
 AST.Empty = function()
     return {tag="Empty"}
 end
@@ -970,6 +966,213 @@ AST.concat_lists = function(list1,list2)
     }
 end
 
+AST.typecheck = function(ast)
+    local function check(parent_tag,field_str,allowed_list)
+        local valid = false
+        local msg = ""
+        for i=1,#allowed_list do
+            local v = allowed_list[i]
+            if type(ast[field_str]) == "string" and ast[field_str] == v then
+                valid = true
+            elseif type(ast[field_str]) == "table" and ast[field_str].tag == v then
+                valid = true
+            end
+            msg = msg..v..", "
+        end 
+        if not valid then
+            print("[ERROR] "..parent_tag.."."..field_str.." should be one of "..
+            msg.."but is "..(ast[field_str].tag or ast[field_str]).." instead")
+        end
+    end
+
+    local expr_tags = {"Name","TableConstructor","TableIndex",
+        "TableField","MethodCall","FunctionCall","Nil","True","False",
+        "Number","String","Elipsis","FuncDef","BinExpr","UnaryExpr"}
+    local stmt_tags = {"MethodCall","FunctionCall","AttrbStmt","LabelStmt",
+        "Break","GotoStmt","DoStmt","WhileStmt","RepeatStmt","IfStmt",
+        "GlobalDecl","GlobalStar","LocalDecl"}
+    local identifier_tags = {"Name","TableIndex", "TableField","MethodCall",
+        "FunctionCall"}
+
+    if ast.tag == "FuncDef" then
+        check("FuncDef","parlist",{"Params"})
+        check("FuncDef","body",{"Block"})
+        AST.typecheck(ast.parlist)
+        AST.typecheck(ast.body)
+    elseif ast.tag == "TableConstructor" then
+        check("TableConstructor","fieldlist",{"Empty","FieldList"})
+        AST.typecheck(ast.fieldlist)
+    elseif ast.tag == "BinExpr" then
+        check("BinExpr","binop",{"+", "-", "*", "/", "/", "^", 
+        "%", "&", "~", "|", ">", "<", "<", "=", ">", "==", 
+        "=", "~=","<=",">=", "and", "or",".."})
+        check("BinExpr","e1",expr_tags)
+        check("BinExpr","e2",expr_tags)
+        AST.typecheck(ast.e1)
+        AST.typecheck(ast.e2)
+    elseif ast.tag == "UnaryExpr" then
+        check("UnaryExpr","unop",{"-","not","#","~"})
+        check("UnaryExpr","e",expr_tags)
+        AST.typecheck(ast.e)
+    elseif ast.tag == "ExprList" then
+        check("ExprList","head",expr_tags)
+        check("ExprList","tail",{"ExprList","Empty"})
+        AST.typecheck(ast.head)
+        AST.typecheck(ast.tail)
+    elseif ast.tag == "StmtList" then
+        check("StmtList","head",stmt_tags)
+        check("StmtList","tail",{"StmtList","Empty"})
+        AST.typecheck(ast.head)
+        AST.typecheck(ast.tail)
+    elseif ast.tag == "Block" then
+        check("Block","stmt_list",{"StmtList","Empty"})
+        check("Block","retstmt",{"ExprList","Empty"})
+        AST.typecheck(ast.stmt_list)
+        AST.typecheck(ast.retstmt)
+    elseif ast.tag == "Chunk" then
+        check("Chunk","block",{"Block"})
+        AST.typecheck(ast.block)
+    elseif ast.tag == "Number" then
+        assert(true)
+    elseif ast.tag == "String" then
+        assert(true)
+    elseif ast.tag == "Name" then
+        assert(true)
+    elseif ast.tag == "Empty" then
+        assert(true)
+    elseif ast.tag == "Nil" then
+        assert(true)
+    elseif ast.tag == "TableIndex" then
+        check("TableIndex","identifier",identifier_tags)
+        check("TableIndex","index",expr_tags)
+        AST.typecheck(ast.identifier)
+        AST.typecheck(ast.index)
+    elseif ast.tag == "TableField" then
+        check("TableField","identifier",identifier_tags)
+        check("TableField","field",identifier_tags)
+        AST.typecheck(ast.identifier)
+        AST.typecheck(ast.field)
+    elseif ast.tag == "MethodCall" then
+        check("MethodCall","identifier",identifier_tags)
+        check("MethodCall","method",{"Name"})
+        check("MethodCall","args",{"Args"})
+        AST.typecheck(ast.identifier)
+        AST.typecheck(ast.method)
+        AST.typecheck(ast.args)
+    elseif ast.tag == "FunctionCall" then
+        check("FunctionCall","identifier",identifier_tags)
+        -- TODO Maybe I shouldn't wrap around a "Args" node
+        check("FunctionCall","args",{"Args"})
+        AST.typecheck(ast.identifier)
+        AST.typecheck(ast.args)
+    elseif ast.tag == "Args" then
+        -- TODO Maybe refactor this to make the list smaller, as String could
+        -- be inside the ExprList
+        check("Args","args",{"Empty","ExprList","FieldList","String"})
+        AST.typecheck(ast.args)
+    elseif ast.tag == "VarList" then
+        check("VarList","head",identifier_tags)
+        check("VarList","tail",{"VarList","Empty"})
+        AST.typecheck(ast.head)
+        AST.typecheck(ast.tail)
+    elseif ast.tag == "AttrbStmt" then
+        -- TODO Maybe I shouldn't wrap around a "VarList" node
+        check("AttrbStmt","var_list",{"VarList"})
+        check("AttrbStmt","expr_list",{"ExprList"})
+        AST.typecheck(ast.var_list)
+        AST.typecheck(ast.expr_list)
+    elseif ast.tag == "Params" then
+        check("Params","name_list",{"NameList","Empty"})
+        check("Params","vararg",{"VarArgParam","Empty"})
+        AST.typecheck(ast.name_list)
+        AST.typecheck(ast.vararg)
+    elseif ast.tag == "NameList" then
+        -- check("NameList","head",{"Name"})
+        -- TODO: for now I will allow empty heads... 
+        -- I'm doing this because in a LocalDecl or GlobalDecl
+        -- I have to have the whole list of attributes, and each attribute
+        -- could be either a name or empty, maybe I should create a AttributeList Node
+        check("NameList","head",{"Name","Empty"}) 
+        check("NameList","tail",{"NameList","Empty"})
+        AST.typecheck(ast.head)
+        AST.typecheck(ast.tail)
+    elseif ast.tag == "VarArgParam" then
+        check("VarArgParam","name",{"Name","Empty"})
+        AST.typecheck(ast.name)
+    elseif ast.tag == "Error" then
+        print("[Error] ast node with tag \"Error\"")
+    elseif ast.tag == "Field" then
+        check("Field","key",{"Name","TableConstructor","TableIndex",
+        "TableField","MethodCall","FunctionCall","Nil","True","False",
+        "Number","String","Elipsis","FuncDef","BinExpr","UnaryExpr",
+        "Empty"})
+        check("Field","val",expr_tags)
+        AST.typecheck(ast.key)
+        AST.typecheck(ast.val)
+    elseif ast.tag == "FieldList" then
+        check("FieldList","head",{"Field"})
+        check("FieldList","tail",{"FieldList","Empty"})
+        AST.typecheck(ast.head)
+        AST.typecheck(ast.tail)
+    elseif ast.tag == "LabelStmt" then
+        check("LabelStmt","label",{"Name"})
+        AST.typecheck(ast.label)
+    elseif ast.tag == "BreakStmt" then
+        assert(true)
+    elseif ast.tag == "GotoStmt" then
+        check("GotoStmt","label",{"Name"})
+        AST.typecheck(ast.label)
+    elseif ast.tag == "DoStmt" then
+        check("DoStmt","block",{"Block"})
+        AST.typecheck(ast.block)
+    elseif ast.tag == "WhileStmt" then
+        check("WhileStmt","condition",expr_tags)
+        check("WhileStmt","body",{"Block"})
+        AST.typecheck(ast.condition)
+        AST.typecheck(ast.body)
+    elseif ast.tag == "RepeatStmt" then
+        check("RepeatStmt","condition",expr_tags)
+        check("RepeatStmt","body",{"Block"})
+        AST.typecheck(ast.condition)
+        AST.typecheck(ast.body)
+    elseif ast.tag == "IfStmt" then
+        check("IfStmt","condition",expr_tags)
+        check("IfStmt","then_branch",{"Block"}) 
+        -- TODO Maybe I should try simplifying the else branch?
+        check("IfStmt","else_branch",{"Block","Empty","IfStmt"})
+        AST.typecheck(ast.condition)
+        AST.typecheck(ast.then_branch)
+        AST.typecheck(ast.else_branch)
+    elseif ast.tag == "True" then
+        assert(true)
+    elseif ast.tag == "False" then
+        assert(true)
+    elseif ast.tag == "GlobalDecl" then
+        check("GlobalDecl","var_list",{"VarList","Empty"})
+        check("GlobalDecl","first_attribute",{"Name","Empty"})
+        check("GlobalDecl","attribute_list",{"NameList"})
+        check("GlobalDecl","expr_list",{"ExprList","Empty"})
+        AST.typecheck(ast.var_list)
+        AST.typecheck(ast.first_attribute)
+        AST.typecheck(ast.attribute_list)
+        AST.typecheck(ast.expr_list)
+    elseif ast.tag == "GlobalStar" then
+        check("GlobalStar","attribute",{"Name","Empty"})
+        AST.typecheck(ast.attribute)
+    elseif ast.tag == "LocalDecl" then
+        check("LocalDecl","var_list",{"VarList","Empty"})
+        check("LocalDecl","first_attribute",{"Name","Empty"})
+        check("LocalDecl","attribute_list",{"NameList"})
+        check("LocalDecl","expr_list",{"ExprList","Empty"})
+        AST.typecheck(ast.var_list)
+        AST.typecheck(ast.first_attribute)
+        AST.typecheck(ast.attribute_list)
+        AST.typecheck(ast.expr_list)
+    else
+    end
+
+end
+
 AST.print = function(ast,identation)
     local identation = identation or 0
     local ident = function()
@@ -1070,11 +1273,11 @@ AST.print = function(ast,identation)
         io.write(", ")
         AST.print(ast.tail,identation)
     elseif ast.tag == "LabelStmt" then
-        io.write(ast.label,identation)
+        AST.print(ast.label,identation)
     elseif ast.tag == "BreakStmt" then
         io.write("")
     elseif ast.tag == "GotoStmt" then
-        io.write(ast.label)
+        AST.print(ast.label,identation)
     elseif ast.tag == "DoStmt" then
         AST.print(ast.block,identation)
     elseif ast.tag == "WhileStmt" then
@@ -1716,7 +1919,7 @@ Parser.var = function()
         Parser.match("NAME")
         identifier = AST.TableField(identifier,field)
     end
-    return AST.Var(identifier)
+    return identifier
 end
 Parser.var_list = function()
     local head = Parser.var()
@@ -1779,7 +1982,7 @@ Parser.stmt = function()
         Parser.match("::")
         local label = AST.Error()
         if Parser.peek("NAME") then
-            label = AST.LabelStmt(Parser.curr_tok.val)
+            label = AST.LabelStmt(AST.Name(Parser.curr_tok.val))
         end
         Parser.match("NAME") -- Skip "NAME"
         Parser.match("::")
@@ -1791,7 +1994,7 @@ Parser.stmt = function()
         Parser.advance() -- Skip "goto"
         local goto_stmt
         if Parser.peek("NAME") then
-            goto_stmt = AST.GotoStmt(Parser.curr_tok.val)
+            goto_stmt = AST.GotoStmt(AST.Name(Parser.curr_tok.val))
         end
         Parser.match("NAME")
         return goto_stmt
@@ -2131,5 +2334,7 @@ end
 
 Parser.test = function(file_name,config)
     Parser.init(file_name,config)
-    AST.print(Parser.chunk())
+    local ast = Parser.chunk()
+    AST.typecheck(ast)
+    AST.print(ast)
 end
