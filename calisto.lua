@@ -1707,7 +1707,7 @@ Parser.expr12 = function()
     local e1 = Parser.expr_element()
     if Parser.peek("^") then
         Parser.advance() -- skip "..""
-        e2 = Parser.expr12()
+        e2 = Parser.expr11()
         e1 = AST.BinExpr("^",e1,e2)
     end
     
