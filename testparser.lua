@@ -1,12 +1,14 @@
 dofile "calisto.lua"
 
-lexer_config = {}
+config = {}
 
 -- default config for automated testing suite
 -- otherwise, default config has both flags turned off
-lexer_config.supress_error_msgs = false
-lexer_config.stop_at_error  = true
-lexer_config.quiet  = true
+config.supress_error_msgs = false
+config.stop_at_error  = true
+config.lexer_quiet  = true
+config.parser_quiet  = false
+config.should_typecheck  = false
 
 default_tests = {
     "tests/lista1-1.txt",
@@ -35,9 +37,11 @@ Usage:
 
 Flags:
     -default: turns all flags off, use first to turn other flags on afterwards
-    -quiet: supress token output, use in combination with -default to print only error messages
+    -lexer_quiet: supress lexer token output, use in combination with -default to print only lexing error messages
+    -parser_quiet: supress parser AST output, use in combination with -default to print only parsing error messages
     -lexer_supress_error_msgs: supress error messages coming from the Lexer
     -lexer_stop_at_error: stop lexing upon finding an error
+    -should_typecheck: Parser should run a typechecker to verify AST nodes are of the expected types
 ]]
 
 j = 0
@@ -48,13 +52,17 @@ for i=1,#arg do
             print(help_msg)
             return;
         elseif arg[i] == "-default" then
-            lexer_config = {}
-        elseif arg[i] == "-quiet" then
-            lexer_config.quiet = true
+            config = {}
+        elseif arg[i] == "-lexer_quiet" then
+            config.lexer_quiet = true
+        elseif arg[i] == "-parser_quiet" then
+            config.parser_quiet = true
         elseif arg[i] == "-lexer_supress_error_msgs" then
-            lexer_config.supress_error_msgs = true
+            config.supress_error_msgs = true
         elseif arg[i] == "-lexer_stop_at_error" then
-            lexer_config.stop_at_error = true
+            config.stop_at_error = true
+        elseif arg[i] == "-should_typecheck" then
+            config.should_typecheck = true
         else
             print("Unknown flag: "..arg[i])
             return
@@ -75,6 +83,6 @@ for _,test in pairs(tests) do
     print("============================================================")
     print("============================================================")
     print("Testing for \""..test.."\"\n")
-    Parser.test(test,lexer_config)
+    Parser.test(test,config)
     print("\n\n\n")
 end

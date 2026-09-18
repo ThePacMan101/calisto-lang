@@ -150,7 +150,7 @@ Lexer.peek = function(n)
 end
 
 Lexer.print_token = function(tok)
-    if Lexer.config.quiet then return end
+    if Lexer.config.lexer_quiet then return end
     if not tok then
         print(Lexer.start_line,Lexer.start_col)
         return 
@@ -980,11 +980,11 @@ AST.typecheck = function(ast)
             msg = msg..v..", "
         end 
         if not valid then
-            print("[ERROR] "..parent_tag.."."..field_str.." should be one of "..
-            msg.."but is "..(ast[field_str].tag or ast[field_str]).." instead")
+            print("[AST TYPECHECK ERROR] "..parent_tag.."."..field_str.." should be one of "..
+            msg.."but is "..(ast[field_str].tag or ast[field_str]).." instead\n")
         end
     end
-
+    
     local expr_tags = {"Name","TableConstructor","TableIndex",
         "TableField","MethodCall","FunctionCall","Nil","True","False",
         "Number","String","Elipsis","FuncDef","BinExpr","UnaryExpr"}
@@ -994,6 +994,8 @@ AST.typecheck = function(ast)
     local identifier_tags = {"Name","TableIndex", "TableField","MethodCall",
         "FunctionCall"}
 
+    errnodes_shouldnt_throw_errors = errnodes_shouldnt_throw_errors or true
+  
     if ast.tag == "FuncDef" then
         check("FuncDef","parlist",{"Params"})
         check("FuncDef","body",{"Block"})
@@ -1588,17 +1590,18 @@ Parser.funcbody = function()
     return AST.FuncDef(parlist,body)
 end
 Parser.prefixexpr = function()
+    local identifier = AST.Error()
     if Parser.peek("(") then
         Parser.advance() -- Skip "("
-        local expr = Parser.expr()
+        identifier = Parser.expr()
         Parser.match(")")
-        return expr
-    end
-    local identifier
-    if Parser.peek("NAME") then
+    elseif Parser.peek("NAME") then
         identifier = AST.Name(Parser.curr_tok.val)
+        Parser.advance() -- Skip "NAME"
+    else
+        Parser.error("Expected a prefixed expression, but"
+        ..Parser.nicefy_received(Parser.curr_tok).." instead")
     end
-    Parser.match("NAME")
     while Parser.peek("[")
     or    Parser.peek(".")
     or    Parser.peek(":")
@@ -2258,7 +2261,7 @@ Parser.stmt = function()
     end
 end
 Parser.stmt_list = function()
-    local stmts = AST.Empty()
+    local stmts = AST.Error()
     if Parser.peek(";") then
         -- ; is a special case, when I see it, just skip it
         Parser.advance()
@@ -2287,7 +2290,37 @@ Parser.stmt_list = function()
         else
             stmts = AST.StmtList(stmt,Parser.stmt_list())
         end
-    end    
+    
+    -- Here I need to check wether the following token is a follow(stmt)
+    -- i.e. If the following token is a token that can legally come after
+    -- a stmt. We do it so we can catch errors like stmts starting with
+    -- illegal tokens, like 1() or "some_string"[idx] = 1
+
+    -- Obs: in lua if the illegal stuff is surrounded by parenthesis it's
+    -- not a parser error, but a runtime one (whenever that code is reached).
+    -- so (1+1)("func_arg") is a totally legal functioncall stmt from the 
+    -- parser's perspective
+    elseif 
+       Parser.peek("else")
+    or Parser.peek("elseif")
+    or Parser.peek("end")
+    or Parser.peek("until")
+    or Parser.peek("return")
+    or Parser.peek("EOF")  then
+        stmts = AST.Empty()
+    else
+        Parser.error("Expected a statement, but "..
+        Parser.nicefy_received(Parser.curr_tok).." instead",1)
+        -- io.write("[DEBUG]: ")
+        -- AST.print(stmts)
+        -- print(", "..Parser.curr_tok.tag)
+        -- keep on parsing the list
+        Parser.advance()
+        stmts = AST.StmtList(AST.Error(),Parser.stmt_list())
+        -- io.write("[DEBUG]: stmts now: ")
+        -- AST.print(stmts)
+    end
+    
     return stmts
 end
 Parser.block = function()
@@ -2335,6 +2368,10 @@ end
 Parser.test = function(file_name,config)
     Parser.init(file_name,config)
     local ast = Parser.chunk()
-    AST.typecheck(ast)
-    AST.print(ast)
+    if config.should_typecheck then
+        AST.typecheck(ast)
+    end
+    if not config.parser_quiet then
+        AST.print(ast)
+    end
 end
