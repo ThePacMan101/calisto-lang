@@ -70,33 +70,52 @@
 
 ]================================================================================]
 
-
+compiler_config = {
+    lexer_error_msgs = true,
+    parser_error_msgs = true,
+    lexer_quiet  = true,
+    parser_quiet  = true,
+    eval_expression  = false
+}
 Lexer  = { 
+    initialized,
     code_string,
     pos,
     line,
     col,
     start_pos,
     start_line,
-    start_col,
-    config
+    start_col
 }
 
-Lexer.init = function(file_name,config)
-    local f = io.open(file_name,"r")
-    if not f then 
-        print("Couldn't open \""..file_name.."\"")
-        return false
+Lexer.init = function(file_name)
+    if initialized then
+        Lexer.pos = 1 
+        Lexer.line = 1 
+        Lexer.col = 1
+        Lexer.start_pos = 1 
+        Lexer.start_line = 1 
+        Lexer.start_col = 1 
+        return true
     end
-    Lexer.code_string = f:read("*all")
-    f:close()
+    initialized = true
+    if file_name == "stdin" then
+        Lexer.code_string = io.read("*all")
+    else 
+        local f = io.open(file_name,"r")
+        if not f then 
+            print("Couldn't open \""..file_name.."\"")
+            return false
+        end
+        Lexer.code_string = f:read("*all")
+        f:close()
+    end
     Lexer.pos = 1 
     Lexer.line = 1 
     Lexer.col = 1
     Lexer.start_pos = 1 
     Lexer.start_line = 1 
     Lexer.start_col = 1 
-    Lexer.config = config or {}
 
     is_alpha = {}
     is_alpha["a"] = true;is_alpha["b"] = true;is_alpha["c"] = true;is_alpha["d"] = true;
@@ -150,7 +169,7 @@ Lexer.peek = function(n)
 end
 
 Lexer.print_token = function(tok)
-    if Lexer.config.lexer_quiet then return end
+    if compiler_config.lexer_quiet then return end
     if not tok then
         print(Lexer.start_line,Lexer.start_col)
         return 
@@ -179,9 +198,23 @@ Lexer.get_text_at_line = function(line)
     end
     return text
 end
-
+Lexer.synchronize = function(char_list)
+    char_list = char_list or {"\n",nil}
+    local should_stop = function(char)
+        if char == nil then return true end
+        for i=1,#char_list do
+            if char == char_list[i] then
+                return true
+            end
+        end
+        return false
+    end
+    while not (should_stop(Lexer.peek())) do
+        Lexer.next()       
+    end
+end
 Lexer.error = function(err_msg)
-    if Lexer.config.supress_error_msgs then return; end
+    if not compiler_config.lexer_error_msgs then return end
     print("[SYNTAX ERROR] "..err_msg .." at line ".. Lexer.start_line .." position ".. Lexer.start_col)
     local err_line = Lexer.get_text_at_line(Lexer.start_line)
     local offset = Lexer.start_col-1
@@ -246,6 +279,90 @@ Lexer.skip_multi_line_comments = function(equals_signs)
     else 
         Lexer.skip_multi_line_comments(equals_signs)
     end
+end
+
+Lexer.number = function(curr_char)
+    local starting_pos = Lexer.pos
+    -- first check for Hexadecimal number (obs: this could be a floating point still!)
+    if curr_char == "0" and (Lexer.peek(1) == "x" or Lexer.peek(1) == "X") then
+        Lexer.next() -- skip "0"            
+        Lexer.next() -- skip "x/X"
+        curr_char = Lexer.peek()
+        while is_digit[curr_char] or is_hex_alpha[curr_char] do
+            Lexer.next()
+            curr_char = Lexer.peek()
+        end
+        if curr_char == "." then
+            Lexer.next() -- Skip "."
+            curr_char = Lexer.peek()
+            while is_digit[curr_char] or is_hex_alpha[curr_char] do
+                Lexer.next()
+                curr_char = Lexer.peek()
+            end
+        end
+
+       -- there could still be a scientific notation!
+        if curr_char == "p" or curr_char == "P" then
+            -- if the number end with e, we expect + or - and a whole number afterwards
+            -- otherwise, there is a syntax error
+            Lexer.next() -- skip "p/P"
+            if Lexer.peek() == "+" or Lexer.peek() == "-" then
+                Lexer.next() -- skip "+/-"
+            end
+            curr_char = Lexer.peek()
+            if not is_digit[curr_char] then
+                local malformed = string.sub(Lexer.code_string,starting_pos,Lexer.pos)
+                Lexer.error("Malformed number \""..malformed.."\"")
+                return nil
+            end
+            while is_digit[curr_char] do
+                Lexer.next()
+                curr_char = Lexer.peek()
+            end
+        end
+        local value = string.sub(Lexer.code_string,starting_pos,Lexer.pos-1)
+        local num = tonumber(value)
+        if not num then
+            Lexer.error("Malformed number \""..value.."\"")
+            return nil
+        end
+        return Lexer.Token("NUMBER",tonumber(value))
+    end
+    -- if we get here, its either an integral or a floating point number,
+    -- we first need to read the part before "." and then try reading the rest
+    while is_digit[curr_char] do -- i.e. read the part before "."
+        Lexer.next()
+        curr_char = Lexer.peek()
+    end 
+    if curr_char == "." then -- read the floating point half
+        Lexer.next() -- skip "."
+        curr_char = Lexer.peek()
+        while is_digit[curr_char] do -- i.e. read the part after "."
+            Lexer.next()
+            curr_char = Lexer.peek()
+        end 
+    end
+    -- there could still be a scientific notation!
+    if curr_char == "e" or curr_char == "E" then
+        -- if the number end with e, we expect + or - and a whole number afterwards
+        -- otherwise, there is a syntax error
+        Lexer.next() -- skip "e/E"
+        if Lexer.peek() == "+" or Lexer.peek() == "-" then
+            Lexer.next() -- skip "+/-"
+        end
+        curr_char = Lexer.peek()
+        if not is_digit[curr_char] then
+            local malformed = string.sub(Lexer.code_string,starting_pos,Lexer.pos)
+            Lexer.error("Malformed number \""..malformed.."\"")
+            return nil
+        end
+        while is_digit[curr_char] do
+            Lexer.next()
+            curr_char = Lexer.peek()
+        end
+    end
+    local value = string.sub(Lexer.code_string,starting_pos,Lexer.pos-1)
+    return Lexer.Token("NUMBER",tonumber(value))
 end
 
 Lexer.get_token = function()
@@ -387,6 +504,10 @@ Lexer.get_token = function()
     -- . , .. , ... , floating point numbers starting with "."
     elseif Lexer.peek() == "." then
         local starting_pos = Lexer.pos
+        curr_char = Lexer.peek()
+        if is_digit[Lexer.peek(1)] then
+            return Lexer.number(curr_char)
+        end
         Lexer.next()
         curr_char = Lexer.peek()
         if curr_char == "." then
@@ -398,14 +519,7 @@ Lexer.get_token = function()
                 return Lexer.Token("..")
             end
         elseif is_digit[curr_char] then -- its a number!
-            Lexer.next()
-            curr_char = Lexer.peek()
-            while is_digit[curr_char] do
-                Lexer.next()
-                curr_char = Lexer.peek()
-            end
-            local value = string.sub(Lexer.code_string,starting_pos,Lexer.pos)
-            return Lexer.Token("NUMBER",tonumber(value))
+            return Lexer.number(curr_char)
         else
             return Lexer.Token(".")
         end
@@ -577,122 +691,11 @@ Lexer.get_token = function()
 
     -- other numbers (also see numbers starting with ".")
     elseif is_digit[curr_char] then
-        local starting_pos = Lexer.pos
-        -- first check for Hexadecimal number (obs: this could be a floating point still!)
-        if curr_char == "0" and Lexer.peek(1) == "x" or Lexer.peek(1) == "X" then
-            Lexer.next() -- skip "0"            
-            if not (is_digit[Lexer.peek(1)] or is_hex_alpha[Lexer.peek(1)] or Lexer.peek(1) == ".") then
-                -- once we read 0x or 0X we need at least one hexadecimal digit, 
-                -- otherwise this is a malformed number! 
-                -- Obs: The digit could be after a single ".", so we have to check for that
-                local malformed = string.sub(Lexer.code_string,starting_pos,Lexer.pos)
-                Lexer.error("Malformed number \""..malformed.."\"")
-                return nil
-            end
-
-            Lexer.next() -- skip "x" or "X"
-            -- the tonumber function needs to start from after the "x"/"X"
-            starting_pos = Lexer.pos 
-            curr_char = Lexer.peek()
-            if not (is_digit[curr_char] or is_hex_alpha[curr_char] or 
-            (curr_char=="." and (is_digit[Lexer.peek(1)] or is_hex_alpha[Lexer.peek(1)]))) then
-                -- now we check if there is indeed a digit after ".", otherwise it's a malformed number
-                local malformed = string.sub(Lexer.code_string,starting_pos-2,Lexer.pos)
-                Lexer.error("Malformed number \""..malformed.."\"")
-                return nil
-            end 
-            while is_digit[curr_char] or is_hex_alpha[curr_char] do
-                Lexer.next()
-                curr_char = Lexer.peek()
-            end
-            
-            if curr_char == "." then -- read the floating point part
-                -- Obs: if this is the case, we cannot use tonumber, as it 
-                -- does not work for floating point hexadecimals
-                -- to fix this, we will use a factor of the form 16^(-n) where
-                -- n is the number of digits in the floating part
-                -- by the end, we add the whole part with the decimal part multiplied
-                -- by the factor, and it gives us the correct number
-
-                local whole_part = tonumber(string.sub(Lexer.code_string,starting_pos,Lexer.pos-1)) or 0
-                Lexer.next() -- skip "."
-                curr_char = Lexer.peek()
-                local factor = 1
-                starting_pos = Lexer.pos
-                
-                while is_digit[curr_char] or is_hex_alpha[curr_char] do
-                    Lexer.next()
-                    curr_char = Lexer.peek()
-                    factor = factor/0x10 -- i.e. 16
-                end
-                local floating_part = factor*tonumber(string.sub(Lexer.code_string,starting_pos,Lexer.pos),16)
-
-                return Lexer.Token("NUMBER",whole_part+floating_part)
-            end
-
-            local value = string.sub(Lexer.code_string,starting_pos,Lexer.pos)
-            return Lexer.Token("NUMBER",tonumber(value,16))
-        end
-        -- if we get here, its either an integral or a floating point number,
-        -- we first need to read the part before "." and then try reading the rest
-        while is_digit[curr_char] do -- i.e. read the part before "."
-            Lexer.next()
-            curr_char = Lexer.peek()
-        end 
-        if curr_char == "." then -- read the floating point half
-            Lexer.next() -- skip "."
-            curr_char = Lexer.peek()
-            while is_digit[curr_char] do -- i.e. read the part after "."
-                Lexer.next()
-                curr_char = Lexer.peek()
-            end 
-        end
-        -- there could still be a scientific notation!
-        if curr_char == "e" then
-            -- if the number end with e, we expect + or - and a whole number afterwards
-            -- otherwise, there is a syntax error
-            if not (Lexer.peek(1) == "+" or Lexer.peek(1) == "-") then
-                local malformed = string.sub(Lexer.code_string,starting_pos,Lexer.pos)
-                Lexer.error("Malformed number \""..malformed.."\"")
-                Lexer.next() -- skip "e"
-                return nil
-            end
-            Lexer.next() -- skip "e"
-            Lexer.next() -- skip "+" or "-"
-            curr_char = Lexer.peek()
-            while is_digit[curr_char] do
-                Lexer.next()
-                curr_char = Lexer.peek()
-            end
-        end
-        -- either way we've read a number!
-        local value = string.sub(Lexer.code_string,starting_pos,Lexer.pos-1)
-        return Lexer.Token("NUMBER",tonumber(value))
+        return Lexer.number(curr_char)
     else
         Lexer.error("Unknown token \"".. Lexer.peek().."\"")
-        Lexer.next() -- skip unknown token
+        Lexer.synchronize() -- skip until you find something not weird
         return nil
-    end
-end
-
-
-Lexer.test = function(file_name,config)
-    if not Lexer.init(file_name,config) then
-        return
-    end
-    while true do
-        tok = Lexer.get_token()
-        
-        Lexer.print_token(tok)
-        
-        if not tok and Lexer.config.stop_at_error then  
-            break; 
-        end
-
-        if tok and tok.tag == "EOF" then
-            break
-        end
-
     end
 end
 
@@ -799,10 +802,6 @@ AST = {}
 AST.Error = function()
     return {tag="Error"}
 end
-AST.Args = function(args)
-    return {tag="Args",
-    args=args}
-end
 AST.TableConstructor = function(fieldlist)
     return {tag="TableConstructor",
     fieldlist=fieldlist}
@@ -814,14 +813,6 @@ end
 AST.TableIndex = function(identifier,index)
     return {tag="TableIndex",
     identifier=identifier,index=index}
-end
-AST.TableField = function(identifier,field)
-    return {tag="TableField",
-    identifier=identifier,field=field}
-end
-AST.MethodCall = function(identifier,method,args)
-    return {tag="MethodCall",
-    identifier=identifier,method=method,args=args}
 end
 AST.FunctionCall = function(identifier,args)
     return {tag="FunctionCall",
@@ -986,12 +977,12 @@ AST.typecheck = function(ast)
     end
     
     local expr_tags = {"Name","TableConstructor","TableIndex",
-        "TableField","MethodCall","FunctionCall","Nil","True","False",
+        "FunctionCall","Nil","True","False",
         "Number","String","Elipsis","FuncDef","BinExpr","UnaryExpr"}
-    local stmt_tags = {"MethodCall","FunctionCall","AttrbStmt","LabelStmt",
+    local stmt_tags = {"FunctionCall","AttrbStmt","LabelStmt",
         "Break","GotoStmt","DoStmt","WhileStmt","RepeatStmt","IfStmt",
         "GlobalDecl","GlobalStar","LocalDecl"}
-    local identifier_tags = {"Name","TableIndex", "TableField","MethodCall",
+    local identifier_tags = {"Name","TableIndex",
         "FunctionCall"}
 
     errnodes_shouldnt_throw_errors = errnodes_shouldnt_throw_errors or true
@@ -1049,28 +1040,10 @@ AST.typecheck = function(ast)
         check("TableIndex","index",expr_tags)
         AST.typecheck(ast.identifier)
         AST.typecheck(ast.index)
-    elseif ast.tag == "TableField" then
-        check("TableField","identifier",identifier_tags)
-        check("TableField","field",identifier_tags)
-        AST.typecheck(ast.identifier)
-        AST.typecheck(ast.field)
-    elseif ast.tag == "MethodCall" then
-        check("MethodCall","identifier",identifier_tags)
-        check("MethodCall","method",{"Name"})
-        check("MethodCall","args",{"Args"})
-        AST.typecheck(ast.identifier)
-        AST.typecheck(ast.method)
-        AST.typecheck(ast.args)
     elseif ast.tag == "FunctionCall" then
         check("FunctionCall","identifier",identifier_tags)
-        -- TODO Maybe I shouldn't wrap around a "Args" node
-        check("FunctionCall","args",{"Args"})
+        check("FunctionCall","args",{"ExprList","Empty"})
         AST.typecheck(ast.identifier)
-        AST.typecheck(ast.args)
-    elseif ast.tag == "Args" then
-        -- TODO Maybe refactor this to make the list smaller, as String could
-        -- be inside the ExprList
-        check("Args","args",{"Empty","ExprList","FieldList","String"})
         AST.typecheck(ast.args)
     elseif ast.tag == "VarList" then
         check("VarList","head",identifier_tags)
@@ -1105,7 +1078,7 @@ AST.typecheck = function(ast)
         print("[Error] ast node with tag \"Error\"")
     elseif ast.tag == "Field" then
         check("Field","key",{"Name","TableConstructor","TableIndex",
-        "TableField","MethodCall","FunctionCall","Nil","True","False",
+        "FunctionCall","Nil","True","False",
         "Number","String","Elipsis","FuncDef","BinExpr","UnaryExpr",
         "Empty"})
         check("Field","val",expr_tags)
@@ -1228,21 +1201,9 @@ AST.print = function(ast,identation)
         AST.print(ast.identifier,identation)
         io.write(", ")
         AST.print(ast.index)
-    elseif ast.tag == "TableField" then
-        AST.print(ast.identifier,identation)
-        io.write(", ")
-        AST.print(ast.field,identation)
-    elseif ast.tag == "MethodCall" then
-        AST.print(ast.identifier,identation)
-        io.write(", ")
-        AST.print(ast.method,identation)
-        io.write(", ")
-        AST.print(ast.args,identation)
     elseif ast.tag == "FunctionCall" then
         AST.print(ast.identifier,identation)
         io.write(", ")
-        AST.print(ast.args,identation)
-    elseif ast.tag == "Args" then
         AST.print(ast.args,identation)
     elseif ast.tag == "VarList" then
         AST.print(ast.head,identation)
@@ -1361,8 +1322,47 @@ Parser.nicefy_received = function(tok)
     end
     return nice_message
 end
-
+Parser.synchronize = function()
+    curr_line = Parser.line
+    -- Skip until you find a stmt_list (i.e. a token that is 
+    -- either at the start or at the end of a stmt_list)
+    while not (
+        Parser.peek(";")
+    or  Parser.peek("local")
+    or  Parser.peek("global")
+    or  Parser.peek("function")
+    or  Parser.peek("for")
+    or  Parser.peek("if")
+    or  Parser.peek("repeat")
+    or  Parser.peek("while")
+    or  Parser.peek("do")
+    or  Parser.peek("goto")
+    or  Parser.peek("break")
+    or  Parser.peek("::")
+    or  Parser.peek("NAME")
+    or  Parser.peek("(")
+    or  Parser.peek("else")
+    or  Parser.peek("elseif")
+    or  Parser.peek("end")
+    or  Parser.peek("until")
+    or  Parser.peek("return")
+    or  Parser.peek("EOF")) do
+        Parser.advance()
+    end
+    -- If I find something that comes after a stmt_list I also skip that
+    if  Parser.peek("else")
+    or  Parser.peek("elseif")
+    or  Parser.peek("end")
+    or  Parser.peek("until")
+    or  Parser.peek("return")
+    or  Parser.peek("EOF") then
+        Parser.advance()
+    end
+end
 Parser.error = function(err_msg,pos)
+    if not compiler_config.parser_error_msgs then
+        return
+    end
     local line = Parser.line
     local col = Parser.col
     if pos == 1 then
@@ -1440,8 +1440,9 @@ end
 ]]
 Parser.field = function()
     -- Name `=` exp
+    local key,val
     if Parser.peek("NAME") and Parser.peek_next("=") then
-        key = AST.Name(Parser.curr_tok.val)
+        key = AST.String(Parser.curr_tok.val)
         Parser.advance() -- Skip "NAME"
         Parser.advance() -- Skip "="
         val = Parser.expr()
@@ -1455,6 +1456,8 @@ Parser.field = function()
     -- expr
     elseif Parser.peek("nil") or Parser.peek("false") 
     or     Parser.peek("true") or Parser.peek("NUMBER") 
+    or     Parser.peek("not") or Parser.peek("-") 
+    or     Parser.peek("#") or Parser.peek("~") 
     or     Parser.peek("STRING") or Parser.peek("...") 
     or     Parser.peek("function") or Parser.peek("NAME") 
     or     Parser.peek("(") or Parser.peek("{") then
@@ -1477,6 +1480,8 @@ Parser.fieldlist = function()
     -- expr
     or     Parser.peek("nil") or Parser.peek("false") 
     or     Parser.peek("true") or Parser.peek("NUMBER") 
+    or     Parser.peek("not") or Parser.peek("-") 
+    or     Parser.peek("#") or Parser.peek("~") 
     or     Parser.peek("STRING") or Parser.peek("...") 
     or     Parser.peek("function") or Parser.peek("NAME") 
     or     Parser.peek("(") or Parser.peek("{") then
@@ -1557,9 +1562,9 @@ Parser.args = function()
         Parser.advance() -- skip "("
         if Parser.peek(")") then
             Parser.advance()
-            return AST.Args(AST.Empty())
+            return AST.Empty()
         end
-        local args = AST.Args(Parser.expr_list())
+        local args = Parser.expr_list()
         Parser.match(")")
         return args
     elseif Parser.peek("{") then
@@ -1569,11 +1574,17 @@ Parser.args = function()
             Parser.error("Unterminated table constructor")
             return AST.Error()
         end
-        return AST.TableConstructor(fieldlist)
+        return AST.ExprList(
+            AST.TableConstructor(fieldlist),
+            AST.Empty()
+        )
     elseif Parser.peek("STRING") then
         local val = Parser.curr_tok.val
         Parser.advance()
-        return AST.Args(AST.String(val))
+        return AST.ExprList(
+            AST.String(val),
+            AST.Empty()
+        )
     else
         Parser.error(
         "Expected arguments for a function or method, "..
@@ -1618,18 +1629,31 @@ Parser.prefixexpr = function()
             Parser.advance()
             local field=AST.Error()
             if Parser.peek("NAME") then
-                field = AST.Name(Parser.curr_tok.val)
+                field = Parser.curr_tok.val
             end
             Parser.match("NAME")
-            identifier = AST.TableField(identifier,field)
+            identifier = AST.TableIndex(identifier,AST.String(field))
         elseif tok.tag == ":" then
             Parser.advance()
             local method=AST.Error()
             if Parser.peek("NAME") then
-                method = AST.Name(Parser.curr_tok.val)
+                method_name = Parser.curr_tok.val
             end
             Parser.match("NAME")
-            identifier = AST.MethodCall(identifier,method,Parser.args())
+            -- obj:m(a,b,c,...)
+            -- is equivalent to
+            -- obj.m(obj,a,b,c,...)
+            -- which is equivalent to
+            -- obj["m"](obj,a,b,c,...)
+
+            local caller = AST.TableIndex(identifier,AST.String(method_name))
+            -- identifier is obj
+            -- caller is obj["m"]
+            local args = Parser.args()
+            -- args is (a,b,c,...), we have to append obj to the start
+            args = AST.ExprList(identifier,args)
+            -- args is now (obj,a,b,c,...)
+            identifier = AST.Functioncall(caller,args)
         elseif tok.tag == "("
         or     tok.tag == "{" 
         or     tok.tag == "STRING" then
@@ -1917,10 +1941,10 @@ Parser.var = function()
         Parser.advance()
         local field=AST.Error()
         if Parser.peek("NAME") then
-            field = AST.Name(Parser.curr_tok.vak)
+            field = Parser.curr_tok.vak
         end
         Parser.match("NAME")
-        identifier = AST.TableField(identifier,field)
+        identifier = AST.TableIndex(identifier,AST.String(field))
     end
     return identifier
 end
@@ -2352,11 +2376,13 @@ Parser.block = function()
 end
 
 Parser.chunk = function()
-    return AST.Chunk(Parser.block())
+    chunk = AST.Chunk(Parser.block())
+    Parser.match("EOF")
+    return chunk 
+
 end
 
-Parser.init = function(file_name,config)
-    Lexer.init(file_name,config)
+Parser.init = function()
     Parser.line = Lexer.start_line
     Parser.col = Lexer.start_col
     Parser.curr_tok = Lexer.get_token() or Lexer.Token("Error")
@@ -2365,13 +2391,271 @@ Parser.init = function(file_name,config)
     Parser.next_tok = Lexer.get_token() or Lexer.Token("Error")
 end
 
-Parser.test = function(file_name,config)
-    Parser.init(file_name,config)
-    local ast = Parser.chunk()
-    if config.should_typecheck then
-        AST.typecheck(ast)
-    end
-    if not config.parser_quiet then
-        AST.print(ast)
+AST.eval = function(node,env)
+    env = env or {}
+    if     node.tag == "TableConstructor" then
+        local tab = {}
+        local field_list = node.fieldlist
+        local array_len = 0 
+        while field_list.tag ~= "Empty" do
+            local head = field_list.head
+            if head.key.tag == "Empty" then
+                tab[array_len+1] = AST.eval(head.val,env)
+                array_len = array_len+1
+            else
+                local key = AST.eval(head.key,env)
+                local val = AST.eval(head.val,env)
+                tab[key] = val
+            end
+            field_list = field_list.tail
+        end
+        return tab
+    elseif node.tag == "Name" then
+        return env[node.identifier]
+    elseif node.tag == "TableIndex" then
+        local tab = AST.eval(node.identifier,env)
+        local index = AST.eval(node.index,env) 
+        return tab[index]        
+    elseif node.tag == "FunctionCall" then
+        local func = AST.eval(node.identifier,env)
+        if func == nil then
+            print("[RUNTIME ERROR]: Attempted to call a nil value")
+            os.exit(0)
+            return nil
+        end
+        -- I have to rasterize the list to a default
+        -- Lua list and use the unpack method in order
+        -- to call a function with a varying number of 
+        -- arguments
+        local args = {}
+        local arg_list = node.args
+        while arg_list.tag ~= "Empty" do
+            local head = arg_list.head
+            args[#args+1] = AST.eval(head,env)
+            arg_list = arg_list.tail
+        end
+        return func(table.unpack(args))
+    elseif node.tag == "Nil" then
+        return nil
+    elseif node.tag == "True" then
+        return true
+    elseif node.tag == "False" then
+        return false
+    elseif node.tag == "Number" then
+        return node.val
+    elseif node.tag == "String" then
+        return node.val
+ -- elseif node.tag == "FuncDef" then
+ --     Lambda are not supported in 
+ --     the eval function, because it would
+ --     require evaluation of the whole language
+ --     in order to build the function body
+    elseif node.tag == "BinExpr" then
+        local binop = node.binop
+        if     binop == "+" then
+            return AST.eval(node.e1,env)+AST.eval(node.e2,env)
+        elseif binop == "-" then
+            return AST.eval(node.e1,env)-AST.eval(node.e2,env)
+        elseif binop == "*" then
+            return AST.eval(node.e1,env)*AST.eval(node.e2,env)
+        elseif binop == "/" then
+            return AST.eval(node.e1,env)/AST.eval(node.e2,env)
+        elseif binop == "//" then
+            return AST.eval(node.e1,env)//AST.eval(node.e2,env)
+        elseif binop == "^" then
+            return AST.eval(node.e1,env)^AST.eval(node.e2,env)
+        elseif binop == "%" then
+            return AST.eval(node.e1,env)%AST.eval(node.e2,env)
+        elseif binop == "&" then
+            return AST.eval(node.e1,env)&AST.eval(node.e2,env)
+        elseif binop == "~" then
+            return AST.eval(node.e1,env)~AST.eval(node.e2,env)
+        elseif binop == "|" then
+            return AST.eval(node.e1,env)|AST.eval(node.e2,env)
+        elseif binop == ">>" then
+            return AST.eval(node.e1,env)>>AST.eval(node.e2,env)
+        elseif binop == "<<" then
+            return AST.eval(node.e1,env)<<AST.eval(node.e2,env)
+        elseif binop == ".." then
+            return AST.eval(node.e1,env)..AST.eval(node.e2,env)
+        elseif binop == "<" then
+            return AST.eval(node.e1,env)<AST.eval(node.e2,env)
+        elseif binop == "<=" then
+            return AST.eval(node.e1,env)<=AST.eval(node.e2,env)
+        elseif binop == ">" then
+            return AST.eval(node.e1,env)>AST.eval(node.e2,env)
+        elseif binop == ">=" then
+            return AST.eval(node.e1,env)>=AST.eval(node.e2,env)
+        elseif binop == "==" then
+            return AST.eval(node.e1,env)==AST.eval(node.e2,env)
+        elseif binop == "~=" then
+            return AST.eval(node.e1,env)~=AST.eval(node.e2,env)
+        elseif binop == "and" then
+            return AST.eval(node.e1,env) and AST.eval(node.e2,env)
+        elseif binop == "or" then
+            return AST.eval(node.e1,env) or AST.eval(node.e2,env)
+        end
+    elseif node.tag == "UnaryExpr" then
+        local unop = node.unop
+        if     unop == "-" then
+            return -AST.eval(node.e,env)
+        elseif unop == "not" then
+            return not AST.eval(node.e,env)
+        elseif unop == "#" then
+            return # AST.eval(node.e,env)
+        elseif unop == "~" then
+            return ~ AST.eval(node.e,env)
+        end
+    else
+        print("Couldn't parse a expression")
     end
 end
+
+compiler_config = {
+    lexer_error_msgs = true,
+    parser_error_msgs = true,
+    lexer_quiet  = true,
+    parser_quiet  = true,
+    eval_expression  = false
+}
+
+help_message = [[
+Usage:
+    lua compiler.lua [ file_name {flags} ]
+
+Using no file_name implies the input is stdin
+
+To use a flag, set it to true or false. e.g.:
+    
+    lua compiler.lua program.lua -le=true -ex=false
+
+You can also just mention it, and it will set it to true. e.g.:
+    
+    lua compiler.lua program.lua -ex
+
+The available flags are:
+
+    -le or --lexer_error_msgs: default true
+    
+        Shows syntax errors
+    
+    -pe or --parser_error_msgs: default true
+        
+        Shows parse errors
+    
+    -lq or --lexer_quiet: default true
+    
+        Supresses Lexer output, i.e. the Token list
+    
+    -pq or --parser_quiet: default true
+        
+        Supresses Parser output, i.e. the AST
+
+    -ex or --eval_expression:default false
+        Lexes, Parses and Evaluates a single expression.
+
+]]
+function handle_flags(start)
+    local get_handler = {}
+    local make_entry = function(field,value,flag_list)
+        for i=1,#flag_list do
+            local flag = flag_list[i]
+            get_handler[flag] = function() compiler_config[field] = value end
+        end
+    end
+    local create_flag = function(flag_name,fn)
+        make_entry(flag_name,true,
+        {"-"..fn,"-"..fn.."=true","--"..flag_name,"--"..flag_name.."=true"})
+        make_entry(flag_name,false,
+        {"-"..fn.."=false","--"..flag_name.."=false"})
+    end
+    get_handler["-h"] = function() print(help_message) os.exit() end
+    get_handler["--help"] = function() print(help_message) os.exit() end
+    get_handler["-help"] = function() print(help_message) os.exit() end
+    create_flag("lexer_error_msgs","le")
+    create_flag("parser_error_msgs","pe")
+    create_flag("lexer_quiet","lq")
+    create_flag("parser_quiet","pq")
+    create_flag("eval_expression","ex")
+
+    for i=start,#arg do
+        local handle = get_handler[arg[i]]
+        if handle then
+            handle()
+        else
+            print("Unavailable flag: "..arg[i])
+            print("Try using -h")
+        end
+    end
+    
+end
+function main()
+    local file_name
+    if     #arg == 0 then
+        file_name = "stdin"
+    elseif #arg >= 1 then
+        if arg[1]:sub(1,1) == "-" then
+            file_name = "stdin"
+            handle_flags(1)
+        else
+            file_name = arg[1]
+            handle_flags(2)
+        end
+    end
+    local env = {
+        ceil = math.ceil,
+        floor = math.floor,
+        sin = math.sin,
+        cos = math.cos,
+        tan = math.tan,
+        pi = math.pi,
+        deg = math.deg,
+        rad = math.rad,
+        exp = math.exp,
+        log = math.log,
+        abs = math.abs,
+        sqrt = math.sqrt,
+        huge = math.huge,
+        maxinteger = math.maxinteger,
+        mininteger = math.mininteger,
+    }
+    Lexer.init(file_name)
+    if not compiler_config.lexer_quiet then
+        -- If I Should Lexer output, lex everything 
+        -- once. Then reinitialize the lexer
+        local tok
+        print("\n\n=============================\n\n")
+        while true do
+            tok = Lexer.get_token()
+            
+            Lexer.print_token(tok)
+
+            if tok and tok.tag == "EOF" then
+                break
+            end
+
+        end
+        print("\n=============================\n")
+        Lexer.init(file_name)
+    end
+    Parser.init()
+
+    local ast
+    if compiler_config.eval_expression then
+        ast = Parser.expr()
+        if not Parser.match("EOF") then
+            return
+        end
+        print(AST.eval(ast,env))
+    else
+        ast = Parser.chunk() 
+    end
+
+    if not compiler_config.parser_quiet then
+        print("\n\n=============================\n\n")
+        AST.print(ast)
+        print("\n\n=============================\n\n")
+    end
+end
+
+main()
