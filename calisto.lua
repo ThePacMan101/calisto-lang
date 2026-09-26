@@ -503,7 +503,6 @@ Lexer.get_token = function()
     
     -- . , .. , ... , floating point numbers starting with "."
     elseif Lexer.peek() == "." then
-        local starting_pos = Lexer.pos
         curr_char = Lexer.peek()
         if is_digit[Lexer.peek(1)] then
             return Lexer.number(curr_char)
@@ -1143,13 +1142,11 @@ AST.typecheck = function(ast)
         AST.typecheck(ast.first_attribute)
         AST.typecheck(ast.attribute_list)
         AST.typecheck(ast.expr_list)
-    else
     end
-
 end
 
 AST.print = function(ast,identation)
-    local identation = identation or 0
+    identation = identation or 0
     local ident = function()
         io.write(string.rep("\t",identation))
     end
@@ -1635,7 +1632,7 @@ Parser.prefixexpr = function()
             identifier = AST.TableIndex(identifier,AST.String(field))
         elseif tok.tag == ":" then
             Parser.advance()
-            local method=AST.Error()
+            local method_name=AST.Error()
             if Parser.peek("NAME") then
                 method_name = Parser.curr_tok.val
             end
@@ -1653,7 +1650,7 @@ Parser.prefixexpr = function()
             -- args is (a,b,c,...), we have to append obj to the start
             args = AST.ExprList(identifier,args)
             -- args is now (obj,a,b,c,...)
-            identifier = AST.Functioncall(caller,args)
+            identifier = AST.FunctionCall(caller,args)
         elseif tok.tag == "("
         or     tok.tag == "{" 
         or     tok.tag == "STRING" then
@@ -2088,7 +2085,6 @@ Parser.stmt = function()
             inc = AST.ExprList(AST.BinExpr("+",idx,inc),AST.Empty())
             idx = AST.VarList(idx,AST.Empty())
             fst = AST.ExprList(fst,AST.Empty())
-            lst = AST.ExprList(lst,AST.Empty())
 
             local new_body = AST.Block(
                 AST.concat_lists(body.stmt_list,AST.StmtList(AST.AttrbStmt(idx,inc),AST.Empty())),
@@ -2153,7 +2149,6 @@ Parser.stmt = function()
             local var_list = AST.Empty()
             local first_attribute = AST.Empty()
             local attribute_list = AST.Empty()
-            local expr_list = AST.Empty()
             if Parser.peek("<") then
                 first_attribute = Parser.attribute()
             end
@@ -2221,7 +2216,6 @@ Parser.stmt = function()
             local var_list = AST.Empty()
             local first_attribute = AST.Empty()
             local attribute_list = AST.Empty()
-            local expr_list = AST.Empty()
             if Parser.peek("<") then
                 first_attribute = Parser.attribute()
                 if Parser.peek("*") then
@@ -2275,17 +2269,13 @@ Parser.stmt = function()
             return AST.AttrbStmt(var_list,expr_list)
         end
         return identifier
-    elseif true then 
-        Parser.error("Statement type not yet implemented",1)
-        Parser.advance()
-        return AST.Error()
     else
         Parser.error("Invalid Statement")
         return AST.Error()
     end
 end
 Parser.stmt_list = function()
-    local stmts = AST.Error()
+    local stmts
     if Parser.peek(";") then
         -- ; is a special case, when I see it, just skip it
         Parser.advance()
