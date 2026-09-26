@@ -105,6 +105,7 @@ Lexer.init = function(file_name)
         local f = io.open(file_name,"r")
         if not f then 
             print("Couldn't open \""..file_name.."\"")
+            os.exit(1)
             return false
         end
         Lexer.code_string = f:read("*all")
@@ -2381,6 +2382,25 @@ Parser.init = function()
     Parser.next_tok = Lexer.get_token() or Lexer.Token("Error")
 end
 
+
+runtime_error = function(err_msg)
+    print("[RUNTIME ERROR]: "..err_msg)
+    os.exit(0)
+end
+check_number = function(val)
+    val_as_number = tonumber(val)
+    if val == nil then
+        runtime_error(type(val).." found where a number was expected")
+    end
+    return val_as_number
+end
+check_integral = function(val)
+    val_as_integral = math.tointeger(val)
+    if val_as_integral == nil then
+        runtime_error("number has no integer representation")
+    end
+    return val_as_integral
+end
 AST.eval = function(node,env)
     env = env or {}
     if     node.tag == "TableConstructor" then
@@ -2404,14 +2424,15 @@ AST.eval = function(node,env)
         return env[node.identifier]
     elseif node.tag == "TableIndex" then
         local tab = AST.eval(node.identifier,env)
+        if tab == nil then
+            runtime_error("Attempted to index a nil value")
+        end
         local index = AST.eval(node.index,env) 
         return tab[index]        
     elseif node.tag == "FunctionCall" then
         local func = AST.eval(node.identifier,env)
         if func == nil then
-            print("[RUNTIME ERROR]: Attempted to call a nil value")
-            os.exit(0)
-            return nil
+            runtime_error("Attempted to call a nil value")
         end
         -- I have to rasterize the list to a default
         -- Lua list and use the unpack method in order
@@ -2443,39 +2464,66 @@ AST.eval = function(node,env)
     elseif node.tag == "BinExpr" then
         local binop = node.binop
         if     binop == "+" then
-            return AST.eval(node.e1,env)+AST.eval(node.e2,env)
+            return check_number(AST.eval(node.e1,env))+check_number(AST.eval(node.e2,env)) 
         elseif binop == "-" then
-            return AST.eval(node.e1,env)-AST.eval(node.e2,env)
+            return check_number(AST.eval(node.e1,env))-check_number(AST.eval(node.e2,env)) 
         elseif binop == "*" then
-            return AST.eval(node.e1,env)*AST.eval(node.e2,env)
+            return check_number(AST.eval(node.e1,env))*check_number(AST.eval(node.e2,env))             
         elseif binop == "/" then
-            return AST.eval(node.e1,env)/AST.eval(node.e2,env)
+            local e1 = check_number(AST.eval(node.e1,env))
+            local e2 = check_number(AST.eval(node.e2,env))  
+            if e2 == 0 then
+                runtime_error("Attempted to perform "..e1..binop..e2)
+            end
+            return e1/e2
         elseif binop == "//" then
-            return AST.eval(node.e1,env)//AST.eval(node.e2,env)
+            local e1 = check_number(AST.eval(node.e1,env))
+            local e2 = check_number(AST.eval(node.e2,env))  
+            if e2 == 0 then
+                runtime_error("Attempted to perform "..e1..binop..e2)
+            end
+            return e1//e2
         elseif binop == "^" then
-            return AST.eval(node.e1,env)^AST.eval(node.e2,env)
+            return check_number(AST.eval(node.e1,env))^check_number(AST.eval(node.e2,env))             
         elseif binop == "%" then
-            return AST.eval(node.e1,env)%AST.eval(node.e2,env)
+            local e1 = check_number(AST.eval(node.e1,env))
+            local e2 = check_number(AST.eval(node.e2,env))  
+            if e2 == 0 then
+                runtime_error("Attempted to perform "..e1..binop..e2)
+            end
+            return e1%e2
         elseif binop == "&" then
-            return AST.eval(node.e1,env)&AST.eval(node.e2,env)
+            return check_integral(AST.eval(node.e1,env))&check_integral(AST.eval(node.e2,env))
         elseif binop == "~" then
-            return AST.eval(node.e1,env)~AST.eval(node.e2,env)
+            return check_integral(AST.eval(node.e1,env))~check_integral(AST.eval(node.e2,env))
         elseif binop == "|" then
-            return AST.eval(node.e1,env)|AST.eval(node.e2,env)
+            return check_integral(AST.eval(node.e1,env))|check_integral(AST.eval(node.e2,env))
         elseif binop == ">>" then
-            return AST.eval(node.e1,env)>>AST.eval(node.e2,env)
+            return check_integral(AST.eval(node.e1,env))>>check_integral(AST.eval(node.e2,env))
         elseif binop == "<<" then
-            return AST.eval(node.e1,env)<<AST.eval(node.e2,env)
+            return check_integral(AST.eval(node.e1,env))<<check_integral(AST.eval(node.e2,env))
         elseif binop == ".." then
-            return AST.eval(node.e1,env)..AST.eval(node.e2,env)
+            local e1 = AST.eval(node.e1,env) 
+            local e2 = AST.eval(node.e2,env) 
+            if (type(e1) ~= "number" and type(e1) ~= "string")
+            or (type(e2) ~= "number" and type(e2) ~= "string") then
+                local wrong_type
+                if type(e1) == "string" then
+                    wrong_type = type(e2)
+                else
+                    wrong_type = type(e1)
+                end
+                runtime_error("Attempted to concatenate a "..wrong_type.." value")
+            end
+            return e1..e2
         elseif binop == "<" then
-            return AST.eval(node.e1,env)<AST.eval(node.e2,env)
+            return check_number(AST.eval(node.e1,env))<check_number(AST.eval(node.e2,env))
         elseif binop == "<=" then
-            return AST.eval(node.e1,env)<=AST.eval(node.e2,env)
+            return check_number(AST.eval(node.e1,env))<=check_number(AST.eval(node.e2,env))
         elseif binop == ">" then
-            return AST.eval(node.e1,env)>AST.eval(node.e2,env)
+            return check_number(AST.eval(node.e1,env))>check_number(AST.eval(node.e2,env))
         elseif binop == ">=" then
-            return AST.eval(node.e1,env)>=AST.eval(node.e2,env)
+            return check_number(AST.eval(node.e1,env))>=check_number(AST.eval(node.e2,env))
         elseif binop == "==" then
             return AST.eval(node.e1,env)==AST.eval(node.e2,env)
         elseif binop == "~=" then
@@ -2488,26 +2536,22 @@ AST.eval = function(node,env)
     elseif node.tag == "UnaryExpr" then
         local unop = node.unop
         if     unop == "-" then
-            return -AST.eval(node.e,env)
+            return -check_number(AST.eval(node.e,env))
         elseif unop == "not" then
             return not AST.eval(node.e,env)
         elseif unop == "#" then
-            return # AST.eval(node.e,env)
+            local val = AST.eval(node.e,env)
+            if type(val) ~= "table" then
+                runtime_error("Attempted to get length of "..type(val).." value")
+            end
+            return # val
         elseif unop == "~" then
-            return ~ AST.eval(node.e,env)
+            return ~ check_integral(AST.eval(node.e,env))
         end
     else
         print("Couldn't parse a expression")
     end
 end
-
-compiler_config = {
-    lexer_error_msgs = true,
-    parser_error_msgs = true,
-    lexer_quiet  = true,
-    parser_quiet  = true,
-    eval_expression  = false
-}
 
 help_message = [[
 Usage:
