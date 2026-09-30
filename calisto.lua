@@ -503,8 +503,7 @@ Lexer.get_token = function()
         end
     
     -- . , .. , ... , floating point numbers starting with "."
-    elseif Lexer.peek() == "." then
-        curr_char = Lexer.peek()
+    elseif curr_char == "." then
         if is_digit[Lexer.peek(1)] then
             return Lexer.number(curr_char)
         end
@@ -518,8 +517,6 @@ Lexer.get_token = function()
             else
                 return Lexer.Token("..")
             end
-        elseif is_digit[curr_char] then -- its a number!
-            return Lexer.number(curr_char)
         else
             return Lexer.Token(".")
         end
