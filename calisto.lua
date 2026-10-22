@@ -77,16 +77,17 @@ compiler_config = {
     parser_quiet  = true,
     eval_expression  = false
 }
-Lexer  = { 
-    initialized,
-    code_string,
-    pos,
-    line,
-    col,
-    start_pos,
-    start_line,
-    start_col
-}
+-- Lexer  = { 
+--     initialized,
+--     code_string,
+--     pos,
+--     line,
+--     col,
+--     start_pos,
+--     start_line,
+--     start_col
+-- }
+Lexer = {}
 
 Lexer.init = function(file_name)
     if initialized then
@@ -1282,7 +1283,8 @@ AST.print = function(ast,identation)
     io.write(")")
 end
 
-Parser = {curr_tok,next_tok,line,col}
+-- Parser = {curr_tok,next_tok,line,col}
+Parser = {}
 
 Parser.nicefy_expected = function(tag)
     local nice_message = "a \""..tag.."\""
@@ -2562,6 +2564,12 @@ AST.eval = function(node,env)
     else
         print("Couldn't parse a expression")
     end
+end
+
+Generator = {}
+
+Generator.init = function()
+
 end
 
 help_message = [[
