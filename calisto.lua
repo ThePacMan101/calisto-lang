@@ -2568,8 +2568,220 @@ end
 
 Generator = {}
 
-Generator.init = function()
+--[[
+All IR instructions:
+    
+    ADD ; SUB ; MUL ; MOD ; SIZ ; NOT ; AND ; OR ;
+    BNEG ; BXOR ; BAND ; BOR ; CAT ; POW ;
 
+    GETLOCAL n ; SETLOCAL n ; GETGLOBAL n; SETGLOBAL n; 
+
+    NUMBER n; SETCONST k; GETCONST n ; 
+]]
+
+Generator.init = function()
+    Generator.env = {}
+    Generator.consts = {}
+    Generator.cmds = {}
+end
+
+Generator.new = function(cmd_name,arg1,arg2,arg3)
+    local instruction = cmd_name
+    if arg1 ~= nil then
+        instruction = instruction.." "..arg1
+    end
+    if arg2 ~= nil then
+        instruction = instruction.." "..arg2
+    end
+    if arg3 ~= nil then
+        instruction = instruction.." "..arg3
+    end
+    Generator.cmds[#Generator.cmds+1] = instruction
+
+end
+Generator.error = function(err_msg)
+    print("[CODEGEN ERROR] "..err_msg)
+    Generator.new("INVALID")
+end
+Generator.LocalDecl = function(node)
+    if node.var_list.tail.tag ~= "Empty" then
+        Generator.error("Multiple attribution is not yet implemented")
+    end
+    -- TODO: for now I'm ignoring attribute list, maybe implement this later
+    if node.expr_list == "Empty" then
+        Generator.new("NULL")
+    else
+        Generator.gen(node.expr_list)
+    end
+    Generator.gen(node.var_list.head)
+
+end
+--[[
+
+TODO: what to do here?
+local x = 10+5
+local y = x + 1
+number 10
+number 5
+add
+getlocal 1 ???
+
+
+]]
+
+Generator.gen = function(node)
+    if     node.tag == "Error" then
+        Generator.error("Tried Generating code "..
+        "after a Parse or Syntax Error has ocurred")
+    elseif node.tag == "TableConstructor" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "Name" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "TableIndex" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "FunctionCall" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "Nil" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "True" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "False" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "Number" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "String" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "Elipsis" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "FuncDef" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "BinExpr" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "UnaryExpr" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "ExprList" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "Empty" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "VarList" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "AttrbStmt" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "StmtList" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "Block" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "Chunk" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "Params" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "NameList" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "VarArgParam" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "Field" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "FieldList" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "LabelStmt" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "Break" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "GotoStmt" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "DoStmt" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "WhileStmt" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "RepeatStmt" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "IfStmt" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "GlobalDecl" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "GlobalDecl" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "GlobalStar" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+    elseif node.tag == "LocalDecl" then
+        Generator.error("Code Generation for "..
+        "AST Nodes with tag "..node.tag..
+        "are not yet implemented")
+        Generator.LocalDecl(node)
+    else
+        Generator.error("Invalid Instruction Found"..
+        "near an AST Node with tag "..node.tag)
+    end    
 end
 
 help_message = [[
