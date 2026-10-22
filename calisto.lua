@@ -1999,7 +1999,6 @@ Parser.attribute = function()
     return attribute
 end
 Parser.stmt = function()
-    -- TODO: other types of stmts
     if Parser.peek("::") then
         Parser.match("::")
         local label = AST.Error()
@@ -2255,6 +2254,15 @@ Parser.stmt = function()
         end
         return AST.Error()
     elseif Parser.peek("NAME") or Parser.peek("(") then
+        -- If while parsing a statement, I enconunter a identifier
+        -- or an opening parenthesis, that could only mean one of three
+        -- things: 1. A function call, 2. An attribution statement, 3. A parse error
+        -- A strategy to parse this correctly is to parse a expression, then
+        -- We check the next token, If the next token is a "=", it means
+        -- the expression must evaluate to something attributable, that is, a variable name
+        -- or a table field access. If it's neither, that's an error. In case the next token
+        -- is not a "=", then the expression must be a function/method call, othewise it's a parser
+        -- error. In any other cases, it's a parser error.
         local identifier = Parser.prefixexpr()
         local var_list = AST.VarList(identifier,AST.Empty())
         if Parser.peek(",") then
