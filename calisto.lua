@@ -2352,6 +2352,7 @@ Parser.block = function()
         -- if there is an expression, that is the return value
         -- otherwise, just return nothing
         if Parser.peek("nil") 
+        or Parser.peek("(") 
         or Parser.peek("-") 
         or Parser.peek("#") 
         or Parser.peek("not") 
