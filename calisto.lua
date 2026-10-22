@@ -2352,6 +2352,10 @@ Parser.block = function()
         -- if there is an expression, that is the return value
         -- otherwise, just return nothing
         if Parser.peek("nil") 
+        or Parser.peek("-") 
+        or Parser.peek("#") 
+        or Parser.peek("not") 
+        or Parser.peek("~") 
         or Parser.peek("false") 
         or Parser.peek("true") 
         or Parser.peek("NUMBER") 
@@ -2543,6 +2547,7 @@ AST.eval = function(node,env)
         if     unop == "-" then
             return -check_number(AST.eval(node.e,env))
         elseif unop == "not" then
+            kkk = 1
             return not AST.eval(node.e,env)
         elseif unop == "#" then
             local val = AST.eval(node.e,env)
