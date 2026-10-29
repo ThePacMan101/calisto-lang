@@ -250,6 +250,8 @@ Lexer.error = function(err_msg)
         io.write(" ")
     end
     print("^")
+
+    os.exit()
 end
 
 Lexer.Token = function(tag,val)
@@ -631,7 +633,7 @@ Lexer.get_token = function()
                 return Lexer.Token("STRING",value)
             end
 
-            Lexer.next
+            Lexer.next()
         end
     -- [ , multi line strings
     elseif curr_char == "[" then
@@ -842,13 +844,13 @@ AST.BinExpr = function(op,e1,e2)
     -- e1 : expr
     -- e2 : expr
     return {tag="BinExpr",
-    e1=e1,e2=e2}
+    op=op,e1=e1,e2=e2}
 end
 AST.UnaryExpr = function(op,e)
     -- op in {-,not,#,~}
     -- e : expr
     return {tag="UnaryExpr",
-    e=e}
+    op=op,e=e}
 end
 AST.LambdaExpr = function(params,body)
     -- params : {string}
@@ -890,7 +892,7 @@ AST.IfStmt = function(condition,then_branch,else_branch)
     -- then_branch : {stmt}
     -- else_branch : {stmt}
     return {tag="IfStmt",
-    condition=condition,then_branch=then_branch,else_brach=else_branch}
+    condition=condition,then_branch=then_branch,else_branch=else_branch}
 end
 AST.LocalStmt = function(name,value,remainder)
     -- name : string
@@ -904,26 +906,34 @@ AST.ReturnStmt = function(value)
     return {tag="ReturnStmt",
     value=value}
 end
-AST.DoStmt = function(block)
-    -- block : {stmt}
-    return {tag="DoStmt",
-    block=block}
+AST.BlockStmt = function(stmts)
+    -- stmts : {stmt}
+    stmts.tag="BlockStmt"
+    return stmts
 end
 
 AST.print = function(ast,identation)
-    local identation = identation or 0
+    identation = identation or 0
+
 
     local function ident(n)
-        for i=1,n do
+        for _=1,n do
             io.write(" ")
         end
     end
 
     if ast == nil then
         io.write("ERROR")
-
+    elseif ast.tag == nil then
+        io.write("[ERROR]: Trying to show an untagged ast node\n")
+        ident(identation)
+        for i=1,#ast do
+            AST.print(ast[i],identation+2)
+        end
+        ident(identation)
+        io.write("\n")
     elseif ast.tag == "NameExpr" then
-        io.write("ast.name")
+        io.write(ast.name)
     elseif ast.tag == "NilExpr" then
         io.write("nil")
     elseif ast.tag == "TrueExpr" then
@@ -959,6 +969,7 @@ AST.print = function(ast,identation)
         io.write(")")
     elseif ast.tag == "UnaryExpr" then
         io.write("(")
+        io.write(ast.op)
         AST.print(ast.e,identation)
         io.write(")")
     elseif ast.tag == "LambdaExpr" then
@@ -975,7 +986,7 @@ AST.print = function(ast,identation)
     elseif ast.tag == "FuncCallExpr" then
         AST.print(ast.func,identation)
         io.write("(")
-        for i=1,#ast.args
+        for i=1,#ast.args do
             AST.print(ast.args[i],identation)
             io.write(", ")
         end
@@ -984,7 +995,7 @@ AST.print = function(ast,identation)
         ident(identation)
         AST.print(ast.func,identation)
         io.write("(")
-        for i=1,#ast.args
+        for i=1,#ast.args do
             AST.print(ast.args[i],identation)
             io.write(", ")
         end
@@ -1023,6 +1034,7 @@ AST.print = function(ast,identation)
         for i=1,#ast.else_branch do
             AST.print(ast.else_branch[i],identation+2)
         end
+        ident(identation)
         io.write("end\n")
     elseif ast.tag == "LocalStmt"  then
         ident(identation)
@@ -1037,14 +1049,14 @@ AST.print = function(ast,identation)
         io.write("return ")
         AST.print(ast.value,identation)
         io.write("\n")
-    elseif ast.tag == "DoStmt" then
-        ident(identation)
-        io.write("do\n")
-        for i=1,#ast.block do
-            AST.print(ast.block[i],identation+2)
+    elseif ast.tag == "BlockStmt" then
+        -- ident(identation)
+        -- io.write("do\n")
+        for i=1,#ast do
+            AST.print(ast[i],identation)
         end
-        ident(identation)
-        io.write("end\n")
+        -- ident(identation)
+        -- io.write("end\n")
     else
         io.write("\n\n-- [ERROR]: Unhandled AST node with tag "..ast.tag.."\n\n")
     end
@@ -1052,6 +1064,16 @@ end
 
 -- Parser = {curr_tok,next_tok,line,col}
 Parser = {}
+
+Parser.init = function()
+    Parser.had_errors = false
+    Parser.line = Lexer.start_line
+    Parser.col = Lexer.start_col
+    Parser.curr_tok = Lexer.get_token() or Lexer.Token("Error")
+    Parser.next_line = Lexer.start_line
+    Parser.next_col = Lexer.start_col
+    Parser.next_tok = Lexer.get_token() or Lexer.Token("Error")
+end
 
 Parser.nicefy_expected = function(tag)
     local nice_message = "a \""..tag.."\""
@@ -1092,7 +1114,7 @@ Parser.error = function(err_msg)
     end
     local line = Parser.line
     local col = Parser.col
-    end
+
     print("[PARSER ERROR] "..err_msg .." at line ".. line .." position ".. col)
     local err_line = Lexer.get_text_at_line(line)
     local offset = col-1
@@ -1125,6 +1147,7 @@ Parser.error = function(err_msg)
         io.write(" ")
     end
     print("^")
+    os.exit()
 end
 
 Parser.peek = function(tag)
@@ -1148,11 +1171,160 @@ Parser.match = function(tag)
         Parser.advance()
         return true
     else
-        nice_tag = Parser.nicefy_expected(tag)
-        nice_err = Parser.nicefy_received(Parser.curr_tok)
+        local nice_tag = Parser.nicefy_expected(tag)
+        local nice_err = Parser.nicefy_received(Parser.curr_tok)
         Parser.error("Expected "..nice_tag..", but "..nice_err.." instead",1)
         return false
     end
+end
+
+Parser.expr12 = function()
+    local e1 = Parser.simpleexpr()
+    if Parser.peek("^") then
+        local op = Parser.curr_tok.tag
+        Parser.advance()
+        local e2 = Parser.expr11()
+        e1 = AST.BinExpr(op,e1,e2)
+    end
+    return e1
+end
+
+Parser.expr11 = function()
+    if Parser.peek("-")
+    or Parser.peek("not")
+    or Parser.peek("#")
+    or Parser.peek("~") then
+        local op = Parser.curr_tok.tag
+        Parser.advance()
+        local e = Parser.expr11()
+        return AST.UnaryExpr(op,e)
+    end
+    return Parser.expr12()
+end
+
+Parser.expr10 = function()
+    local e1 = Parser.expr11()
+    while Parser.peek("*")
+    or    Parser.peek("/")
+    or    Parser.peek("//")
+    or    Parser.peek("%") do
+        local op = Parser.curr_tok.tag
+        Parser.advance()
+        local e2 = Parser.expr11()
+        e1 = AST.BinExpr(op,e1,e2)
+    end
+    return e1
+end
+
+Parser.expr9 = function()
+    local e1 = Parser.expr10()
+    while Parser.peek("+")
+    or    Parser.peek("-") do
+        local op = Parser.curr_tok.tag
+        Parser.advance()
+        local e2 = Parser.expr10()
+        e1 = AST.BinExpr(op,e1,e2)
+    end
+    return e1
+
+end
+
+Parser.expr8 = function()
+    local e1 = Parser.expr9()
+    if Parser.peek("..") then
+        local op = Parser.curr_tok.tag
+        Parser.advance()
+        local e2 = Parser.expr8()
+        e1 = AST.BinExpr(op,e1,e2)
+    end
+    return e1
+end
+
+Parser.expr7 = function()
+    local e1 = Parser.expr8()
+    while Parser.peek("<<")
+    or    Parser.peek(">>") do
+        local op = Parser.curr_tok.tag
+        Parser.advance()
+        local e2 = Parser.expr8()
+        e1 = AST.BinExpr(op,e1,e2)
+    end
+    return e1
+end
+
+Parser.expr6 = function()
+    local e1 = Parser.expr7()
+    while Parser.peek("&") do
+        local op = Parser.curr_tok.tag
+        Parser.advance()
+        local e2 = Parser.expr7()
+        e1 = AST.BinExpr(op,e1,e2)
+    end
+    return e1
+end
+
+Parser.expr5 = function()
+    local e1 = Parser.expr6()
+    while Parser.peek("~") do
+        local op = Parser.curr_tok.tag
+        Parser.advance()
+        local e2 = Parser.expr6()
+        e1 = AST.BinExpr(op,e1,e2)
+    end
+    return e1
+end
+
+Parser.expr4 = function()
+    local e1 = Parser.expr5()
+    while Parser.peek("|") do
+        local op = Parser.curr_tok.tag
+        Parser.advance()
+        local e2 = Parser.expr5()
+        e1 = AST.BinExpr(op,e1,e2)
+    end
+    return e1
+end
+
+Parser.expr3 = function()
+    local e1 = Parser.expr4()
+    while Parser.peek(">")
+    or    Parser.peek(">=")
+    or    Parser.peek("<")
+    or    Parser.peek("<=")
+    or    Parser.peek("==")
+    or    Parser.peek("~=") do
+        local op = Parser.curr_tok.tag
+        Parser.advance()
+        local e2 = Parser.expr4()
+        e1 = AST.BinExpr(op,e1,e2)
+    end
+    return e1
+end
+
+Parser.expr2 = function()
+    local e1 = Parser.expr3()
+    while Parser.peek("and") do
+        local op = Parser.curr_tok.tag
+        Parser.advance()
+        local e2 = Parser.expr3()
+        e1 = AST.BinExpr(op,e1,e2)
+    end
+    return e1
+end
+
+Parser.expr1 = function()
+    local e1 = Parser.expr2()
+    while Parser.peek("or") do
+        local op = Parser.curr_tok.tag
+        Parser.advance()
+        local e2 = Parser.expr2()
+        e1 = AST.BinExpr(op,e1,e2)
+    end
+    return e1
+end
+
+Parser.expr = function()
+    return Parser.expr1()
 end
 
 Parser.keyvalue = function(next_index)
@@ -1183,16 +1355,15 @@ Parser.keyvalue = function(next_index)
         next_index.val = next_index.val + 1
         val = Parser.expr()
     else
-        Parser.error("Invalid table field inside constructor")
-        return AST.Error()
+        return Parser.error("Invalid table field inside constructor")
     end
     return {key=key,val=val}
 end
 
 Parser.keyvalues = function()
-    local keyvalues = {Parser.keyvalue()}
     local next_index = {val=1}
-    while Parser.peek(",") or Parser.peek(";") then
+    local keyvalues = {Parser.keyvalue(next_index)}
+    while Parser.peek(",") or Parser.peek(";") do
         Parser.advance()
         if Parser.peek("}") then
             break
@@ -1205,7 +1376,7 @@ end
 Parser.exprs = function()
     local exprs = {}
     exprs[1] = Parser.expr()
-    while Parser.peek(",") then
+    while Parser.peek(",") do
         Parser.advance()
         exprs[#exprs+1] = Parser.expr()
     end
@@ -1221,31 +1392,67 @@ Parser.primaryexpr = function()
         Parser.match(")")
         return expr
     elseif Parser.peek("NAME") then
-        return AST.NameExpr(Parser.curr_tok.val)
+        local expr = AST.NameExpr(Parser.curr_tok.val)
+        Parser.advance()
+        return expr
     end
 
     return Parser.error("Expected a name or parenthesized expression, but "..
     Parser.nicefy_received(Parser.curr_tok).." instead")
 end
 
+Parser.args = function()
+    if Parser.peek("(") then
+        Parser.advance() -- skip "("
+        if Parser.peek(")") then
+            Parser.advance()
+            return {}
+        end
+        local args = Parser.exprs()
+        Parser.match(")")
+        return args
+    elseif Parser.peek("{") then
+        Parser.advance() -- skip "{"
+
+        local keyvalues
+        if Parser.peek("}") then
+            keyvalues = {}
+        else
+            keyvalues = Parser.keyvalues()
+        end
+        Parser.match("}")
+        return {AST.TableConsExpr(keyvalues)}
+    elseif Parser.peek("STRING") then
+        local val = Parser.curr_tok.val
+        Parser.advance()
+        return {AST.StringExpr(val)}
+    else
+        return Parser.error(
+        "Expected arguments for a function or method, "..
+        "but "..Parser.nicefy_received(Parser.curr_tok).." instead",1)
+    end
+end
+
 Parser.suffixedexpr = function()
     -- primary that could be succeded by [idx] (expr) .field or :
     local expr = Parser.primaryexpr()
 
-    while Parser.peek("[") or Parser.peek("(") or Parser.peek(".") or Parser.peek(":") do
+    while Parser.peek("[")
+    or Parser.peek(".")
+    or Parser.peek(":")
+    or Parser.peek("(")
+    or Parser.peek("STRING")
+    or Parser.peek("{") do
         if Parser.peek("[") then
             Parser.advance()
             local index = Parser.expr()
             Parser.match("]")
             expr = AST.TableIndexExpr(expr,index)
-        elseif Parser.peek("(") then
-            Parser.advance()
-            if Parser.peek(")") then
-                expr = AST.FuncCallExpr(expr,{})
-            else
-                expr = AST.FuncCallExpr(expr,Parser.exprs())
-            end
-            Parser.match(")")
+        elseif Parser.peek("(") or Parser.peek("STRING") or Parser.peek("{") then
+
+            local args = Parser.args()
+            expr = AST.FuncCallExpr(expr,args)
+
         elseif Parser.peek(":") then
             Parser.advance()
             local method_name
@@ -1265,7 +1472,6 @@ Parser.suffixedexpr = function()
                 new_args[1+i] = args[i]
             end
             expr = AST.FuncCallExpr(caller,new_args)
-        end
         elseif Parser.peek(".") then
             Parser.advance()
             local field
@@ -1306,18 +1512,22 @@ Parser.simpleexpr = function()
         return Parser.suffixedexpr()
     elseif Parser.peek("{") then
         Parser.advance() -- skip "{"
-        if Parser.peek("}")
+        if Parser.peek("}") then
             Parser.advance()
-            return AST.TableConstExpr({})
+            return AST.TableConsExpr({})
         end
-        local keyvalues = Parser.keyvalues()
+        local keyvalues
+        if Parser.peek("}") then
+            keyvalues = {}
+        else
+            keyvalues = Parser.keyvalues()
+        end
         Parser.match("}")
         return AST.TableConsExpr(keyvalues)
     else
-        Parser.error(
+        return Parser.error(
             "Expected an expression, but "
             ..Parser.nicefy_received(Parser.curr_tok).." instead",1)
-        return AST.Error()
     end
 end
 
@@ -1331,7 +1541,7 @@ Parser.funcname = function()
     identifier = AST.NameExpr(Parser.curr_tok.val)
     Parser.advance()
     while Parser.peek(".") do
-        parser.advance()
+        Parser.advance()
         if Parser.peek("NAME") then
             local idx = AST.StringExpr(Parser.curr_tok.val)
             Parser.advance()
@@ -1348,9 +1558,18 @@ end
 Parser.funcbody = function()
     Parser.match("(")
     local params = {}
-    while Parser.peek("NAME") do
-        params[#params+1] = Parser.curr_tok.val
-        Parser.advance()
+    if not Parser.peek(")") then
+        if Parser.peek("NAME") then
+            params[#params+1] = Parser.curr_tok.val
+        end
+        Parser.match("NAME")
+        while Parser.peek(",") do
+            Parser.advance()
+            if Parser.peek("NAME") then
+                params[#params+1] = Parser.curr_tok.val
+            end
+            Parser.match("NAME")
+        end
     end
     Parser.match(")")
     local body = Parser.block()
@@ -1358,20 +1577,50 @@ Parser.funcbody = function()
     return AST.LambdaExpr(params,body)
 end
 
+Parser.elsestmt = function()
+    Parser.match("else")
+    return Parser.block()
+end
+
+Parser.elseifstmt = function()
+    if Parser.peek("else") then
+        return Parser.elsestmt()
+    end
+    Parser.match("elseif")
+    local condition = Parser.expr()
+    Parser.match("then")
+    local then_branch = Parser.block()
+    local else_branch = {}
+    if Parser.peek("elseif") then
+        else_branch = Parser.elseifstmt()
+    elseif Parser.peek("else") then
+        else_branch = Parser.elsestmt()
+    end
+    return AST.BlockStmt({AST.IfStmt(condition,then_branch,else_branch)})
+end
 
 Parser.ifstmt = function()
-    -- TODO
+    Parser.match("if")
+    local condition = Parser.expr()
+    Parser.match("then")
+    local then_branch = Parser.block()
+    local else_branch = {}
+    if Parser.peek("elseif") or Parser.peek("else") then
+        else_branch = Parser.elseifstmt()
+    end
+    Parser.match("end")
+    return AST.IfStmt(condition,then_branch,else_branch)
 end
 
 Parser.stmt = function()
-    elseif Parser.peek("break") then
+    if     Parser.peek("break") then
         Parser.advance()
         return AST.BreakStmt()
     elseif Parser.peek("do") then
         Parser.advance() -- Skip "do"
         local block = Parser.block()
         Parser.match("end")
-        return AST.DoStmt(block)
+        return block
     elseif Parser.peek("while") then
         Parser.advance() -- Skip "while"
         local condition = Parser.expr()
@@ -1435,7 +1684,7 @@ Parser.stmt = function()
             )
             local increment_stmt = AST.AttributionStmt(idx,AST.BinExpr("+",idx,inc))
 
-            local while_body
+            local while_body = {}
             for i=1,#for_body do
                 while_body[i] = for_body[i]
             end
@@ -1466,7 +1715,7 @@ Parser.stmt = function()
         Parser.advance() -- Skip "local"
         if Parser.peek("function") then
             Parser.advance() -- Skip "function"
-            local identifier = AST.Error()
+            local identifier
             if Parser.peek("NAME") then
                 identifier = AST.NameExpr(Parser.curr_tok.val)
             end
@@ -1478,7 +1727,7 @@ Parser.stmt = function()
             -- local foo; foo = function() body end
 
             -- the local function foo is in scope for all of remainder
-            local remainder = Parser.stmts()
+            local remainder = Parser.block()
 
             -- but consider the following snippet:
             -- local function foo() body end
@@ -1515,14 +1764,14 @@ Parser.stmt = function()
                 value = Parser.expr()
             end
 
-            local remainder = Parser.smts()
+            local remainder = Parser.block()
 
             return AST.LocalStmt(identifier,value,remainder)
         else
             return Parser.error(
                 "Expected a variable or a function declaration"..
                 " after \"local\", but "
-                ..nicefy_received(Parser.curr_tok).." instead")
+                ..Parser.nicefy_received(Parser.curr_tok).." instead")
         end
     elseif Parser.peek("NAME") or Parser.peek("(") then
         -- If while parsing a statement, I enconunter a identifier
@@ -1553,55 +1802,34 @@ Parser.stmt = function()
 end
 
 Parser.stmts = function()
-    local stmts
-    if Parser.peek(";") then
-        -- ; is a special case, when I see it, just skip it
-        Parser.advance()
-        return Parser.stmts()
-    elseif Parser.peek("local")
-    or     Parser.peek("function")
-    or     Parser.peek("for")
-    or     Parser.peek("if")
-    or     Parser.peek("repeat")
-    or     Parser.peek("while")
-    or     Parser.peek("do")
-    or     Parser.peek("break")
-    or     Parser.peek("NAME")
-    or     Parser.peek("(")
-    then
-        local stmt = Parser.stmt()
-        -- For syntatic sugaring reasons stmt could be a list
-        -- os stmts instead of a single stmt. So in that case
-        -- I concatenate.
-        if stmt.tag ~= nil then
-            stmts[#stmts+1] = stmt
+    local stmts = {}
+
+    while Parser.peek("local")
+    or    Parser.peek("function")
+    or    Parser.peek("for")
+    or    Parser.peek("if")
+    or    Parser.peek("repeat")
+    or    Parser.peek("while")
+    or    Parser.peek("do")
+    or    Parser.peek("break")
+    or    Parser.peek("NAME")
+    or    Parser.peek("(")
+    or    Parser.peek(";") do
+        if Parser.peek(";") then
+            Parser.advance()
         else
-            for i=1,#stmt do
-                stmts[#stmts+1] = stmt[i]
+            local stmt = Parser.stmt()
+            -- For syntatic sugaring reasons stmt could be a list
+            -- os stmts instead of a single stmt. So in that case
+            -- I concatenate.
+            if stmt.tag ~= nil then
+                stmts[#stmts+1] = stmt
+            else
+                for i=1,#stmt do
+                    stmts[#stmts+1] = stmt[i]
+                end
             end
         end
-
-    -- Here I need to check wether the following token is a follow(stmt)
-    -- i.e. If the following token is a token that can legally come after
-    -- a stmt. We do it so we can catch errors like stmts starting with
-    -- illegal tokens, like 1() or "some_string"[idx] = 1
-
-    -- Obs: in lua if the illegal stuff is surrounded by parenthesis it's
-    -- not a parser error, but a runtime one (whenever that code is reached).
-    -- so (1+1)("func_arg") is a totally legal functioncall stmt from the
-    -- parser's perspective
-    elseif
-       Parser.peek("else")
-    or Parser.peek("elseif")
-    or Parser.peek("end")
-    or Parser.peek("until")
-    or Parser.peek("return")
-    or Parser.peek("EOF")  then
-        stmts = {}
-    else
-        return Parser.error("Expected a statement, but "..
-        Parser.nicefy_received(Parser.curr_tok).." instead",1)
-        return nil
     end
 
     return stmts
@@ -1609,7 +1837,6 @@ end
 
 Parser.block = function()
     local stmts = Parser.stmts()
-
     if Parser.peek("return") then
         Parser.advance() -- Skip "return"
         -- if there is an expression, that is the return value
@@ -1627,7 +1854,7 @@ Parser.block = function()
         or Parser.peek("function")
         or Parser.peek("NAME")
         or Parser.peek("{") then
-            stmts[#stmts+1] = AST.ReturnStmt(Parser.Expr())
+            stmts[#stmts+1] = AST.ReturnStmt(Parser.expr())
         else
             stmts[#stmts+1] = AST.ReturnStmt(AST.NilExpr())
         end
@@ -1635,7 +1862,7 @@ Parser.block = function()
     if Parser.peek(";") then
         Parser.advance() -- Skip ";"
     end
-    return stmts
+    return AST.BlockStmt(stmts)
 end
 
 Parser.chunk = function()
@@ -1643,505 +1870,6 @@ Parser.chunk = function()
     Parser.match("EOF")
     return chunk
 end
-
-
-
---[[
-    fieldlist ::= field {fieldsep field} [fieldsep]
-    field ::= `[` exp `]` `=` exp | Name `=` exp | exp
-    fieldsep ::= `,` | `;`
-]]
---[[
-    functiondef ::= function funcbody
-    funcbody ::= `(` [parlist] `)` block end
-    parlist ::= namelist [`,` varargparam] | varargparam
-    varargparam ::= `...` [Name]
-    namelist ::= Name {`,` Name}
-]]
-Parser.varargparam = function()
-    Parser.match("...")
-    if Parser.peek("NAME") then
-        local param_name = Parser.curr_tok.val
-        Parser.advance() -- Skip "NAME"
-        return AST.VarArgParam(AST.Name(param_name))
-    else
-        return AST.VarArgParam(AST.Empty())
-    end
-end
-Parser.name_list = function()
-    local head = AST.Error()
-    local tail = AST.Empty()
-    if Parser.peek("NAME") then
-        head = AST.Name(Parser.curr_tok.val)
-    end
-    Parser.match("NAME")
-    -- I need to check the next one because it could be a "..."
-    if Parser.peek(",") and Parser.peek_next("NAME") then
-        Parser.advance() -- Skip ","
-        tail = Parser.name_list()
-    end
-    return AST.NameList(head,tail)
-end
-
---[[
-    prefixexp ::= Name |
-                  prefixexp `[` exp `]` |
-                  prefixexp `.` Name |
-                  prefixexp args |
-                  prefixexp `:` Name args
-
-    args ::=  `(` [explist] `)` | tableconstructor | LiteralString
-]]
-Parser.args = function()
-    if Parser.peek("(") then
-        Parser.advance() -- skip "("
-        if Parser.peek(")") then
-            Parser.advance()
-            return AST.Empty()
-        end
-        local args = Parser.expr_list()
-        Parser.match(")")
-        return args
-    elseif Parser.peek("{") then
-        Parser.advance() -- skip "{"
-        local fieldlist = Parser.fieldlist()
-        if not Parser.match("}") then
-            Parser.error("Unterminated table constructor")
-            return AST.Error()
-        end
-        return AST.ExprList(
-            AST.TableConstructor(fieldlist),
-            AST.Empty()
-        )
-    elseif Parser.peek("STRING") then
-        local val = Parser.curr_tok.val
-        Parser.advance()
-        return AST.ExprList(
-            AST.String(val),
-            AST.Empty()
-        )
-    else
-        Parser.error(
-        "Expected arguments for a function or method, "..
-        "but "..Parser.nicefy_received(Parser.curr_tok).." instead",1)
-        return AST.Error()
-    end
-end
-Parser.prefixexpr = function()
-    local identifier = AST.Error()
-    if Parser.peek("(") then
-        Parser.advance() -- Skip "("
-        identifier = Parser.expr()
-        Parser.match(")")
-    elseif Parser.peek("NAME") then
-        identifier = AST.Name(Parser.curr_tok.val)
-        Parser.advance() -- Skip "NAME"
-    else
-        Parser.error("Expected a prefixed expression, but"
-        ..Parser.nicefy_received(Parser.curr_tok).." instead")
-    end
-    while Parser.peek("[")
-    or    Parser.peek(".")
-    or    Parser.peek(":")
-    or    Parser.peek("(")
-    or    Parser.peek("{")
-    or    Parser.peek("STRING") do
-        local tok = Parser.curr_tok
-        if tok.tag == "[" then
-            Parser.advance()
-            local index = Parser.expr()
-            identifier = AST.TableIndex(identifier,index)
-            Parser.match("]")
-        elseif tok.tag == "." then
-            Parser.advance()
-            local field=AST.Error()
-            if Parser.peek("NAME") then
-                field = Parser.curr_tok.val
-            end
-            Parser.match("NAME")
-            identifier = AST.TableIndex(identifier,AST.String(field))
-        elseif tok.tag == ":" then
-            Parser.advance()
-            local method_name=AST.Error()
-            if Parser.peek("NAME") then
-                method_name = Parser.curr_tok.val
-            end
-            Parser.match("NAME")
-            -- obj:m(a,b,c,...)
-            -- is equivalent to
-            -- obj.m(obj,a,b,c,...)
-            -- which is equivalent to
-            -- obj["m"](obj,a,b,c,...)
-
-            local caller = AST.TableIndex(identifier,AST.String(method_name))
-            -- identifier is obj
-            -- caller is obj["m"]
-            local args = Parser.args()
-            -- args is (a,b,c,...), we have to append obj to the start
-            args = AST.ExprList(identifier,args)
-            -- args is now (obj,a,b,c,...)
-            identifier = AST.FunctionCall(caller,args)
-        elseif tok.tag == "("
-        or     tok.tag == "{"
-        or     tok.tag == "STRING" then
-            identifier = AST.FunctionCall(identifier,Parser.args())
-        end
-    end
-    return identifier
-end
-
-Parser.expr_element = function()
-    if Parser.peek("nil") then
-        Parser.advance()
-        return AST.Nil()
-    elseif Parser.peek("false") then
-        Parser.advance()
-        return AST.False()
-    elseif Parser.peek("true") then
-        Parser.advance()
-        return AST.True()
-    elseif Parser.peek("NUMBER") then
-        local val = Parser.curr_tok.val
-        Parser.advance()
-        return AST.Number(val)
-    elseif Parser.peek("STRING") then
-        local val = Parser.curr_tok.val
-        Parser.advance()
-        return AST.String(val)
-    elseif Parser.peek("...") then
-        Parser.advance()
-        return AST.Elipsis()
-    elseif Parser.peek("function") then
-        Parser.advance() -- Skip "function"
-        return Parser.funcbody()
-    elseif Parser.peek("NAME") or Parser.peek("(") then
-        return Parser.prefixexpr()
-    elseif Parser.peek("{") then
-        Parser.advance() -- skip "{"
-        local fieldlist = Parser.fieldlist()
-        if not Parser.match("}") then
-            Parser.error("Unterminated table constructor")
-            return AST.Error()
-        end
-        return AST.TableConstructor(fieldlist)
-    else
-        Parser.error(
-            "Expected an expression, but "
-            ..Parser.nicefy_received(Parser.curr_tok).." instead",1)
-        return AST.Error()
-    end
-end
---[[
-.. and ^ are right associative, the rest is left associative
-    expr1 ::= expr2 "or" expr1 | expr2
-    expr2 ::= expr3 "and" expr2 | expr3
-    expr3 ::= expr4 "<"  expr3 |
-              expr4 "<=" expr3 |
-              expr4 ">"  expr3 |
-              expr4 ">=" expr3 |
-              expr4 "==" expr3 |
-              expr4 "~=" expr3 | expr4
-    expr4 ::= expr5 "|" expr4 | expr5
-    expr5 ::= expr6 "~" expr5 | expr6
-    expr6 ::= expr7 "&" expr6 | expr7
-    expr7 ::= expr8 "<<" expr7 | expr8 ">>" expr7 | expr8
-    expr8 ::= expr9 ".." expr8 | expr9
-    expr9 ::= expr10 "-" expr9 | expr10 "+" expr9 | expr10
-    expr10 ::= expr11 "*" expr10 | expr11 "/" expr10 |
-               expr11 "//" expr10 | expr11 "%" expr10 | expr11
-    expr11 ::= "-" expr11 | "not" expr11 |
-               "#" expr11 | "~" expr11   | expr12
-    expr12 ::= expr_element "^" expr12 | expr_element
-    expr_element ::= nil | false | true |
-               Numeral | LiteralString | "..."
-               functiondef | tableconstructor
-
-]]
-Parser.expr12 = function()
-    local e1 = Parser.expr_element()
-    if Parser.peek("^") then
-        Parser.advance() -- skip "..""
-        e2 = Parser.expr11()
-        e1 = AST.BinExpr("^",e1,e2)
-    end
-
-    return e1
-end
-Parser.expr11 = function()
-    if Parser.peek("-")
-    or Parser.peek("not")
-    or Parser.peek("#")
-    or Parser.peek("~") then
-        local unop = Parser.curr_tok.tag
-        Parser.advance()
-        local e = Parser.expr11()
-        return AST.UnaryExpr(unop,e)
-    end
-
-    return Parser.expr12()
-end
-Parser.expr10 = function()
-    local e1 = Parser.expr11()
-    while Parser.peek("*")
-    or    Parser.peek("/")
-    or    Parser.peek("//")
-    or    Parser.peek("%") do
-        local binop = Parser.curr_tok.tag
-        Parser.advance() -- skip binop
-        local e2 = Parser.expr11()
-        e1 = AST.BinExpr(binop,e1,e2)
-    end
-
-    return e1
-end
-Parser.expr9 = function()
-    local e1 = Parser.expr10()
-    while Parser.peek("+")
-    or    Parser.peek("-") do
-        local binop = Parser.curr_tok.tag
-        Parser.advance() -- skip binop
-        local e2 = Parser.expr10()
-        e1 = AST.BinExpr(binop,e1,e2)
-    end
-
-    return e1
-end
-Parser.expr8 = function()
-    local e1 = Parser.expr9()
-    if Parser.peek("..") then
-        Parser.advance() -- skip "..""
-        e2 = Parser.expr8()
-        e1 = AST.BinExpr("..",e1,e2)
-    end
-
-    return e1
-end
-Parser.expr7 = function()
-    local e1 = Parser.expr8()
-    while Parser.peek("<<")
-    or    Parser.peek(">>") do
-        local binop = Parser.curr_tok.tag
-        Parser.advance() -- skip binop
-        local e2 = Parser.expr8()
-        e1 = AST.BinExpr(binop,e1,e2)
-    end
-
-    return e1
-end
-Parser.expr6 = function()
-    local e1 = Parser.expr7()
-    while Parser.peek("&") do
-        local binop = Parser.curr_tok.tag
-        Parser.advance() -- skip binop
-        local e2 = Parser.expr7()
-        e1 = AST.BinExpr(binop,e1,e2)
-    end
-
-    return e1
-end
-Parser.expr5 = function()
-    local e1 = Parser.expr6()
-    while Parser.peek("~") do
-        local binop = Parser.curr_tok.tag
-        Parser.advance() -- skip binop
-        local e2 = Parser.expr6()
-        e1 = AST.BinExpr(binop,e1,e2)
-    end
-
-    return e1
-end
-Parser.expr4 = function()
-    local e1 = Parser.expr5()
-    while Parser.peek("|") do
-        local binop = Parser.curr_tok.tag
-        Parser.advance() -- skip binop
-        local e2 = Parser.expr5()
-        e1 = AST.BinExpr(binop,e1,e2)
-    end
-
-    return e1
-end
-Parser.expr3 = function()
-    local e1 = Parser.expr4()
-    while Parser.peek(">")
-    or    Parser.peek(">=")
-    or    Parser.peek("<")
-    or    Parser.peek("<=")
-    or    Parser.peek("==")
-    or    Parser.peek("~=") do
-        local binop = Parser.curr_tok.tag
-        Parser.advance() -- skip binop
-        local e2 = Parser.expr4()
-        e1 = AST.BinExpr(binop,e1,e2)
-    end
-
-    return e1
-end
-Parser.expr2 = function()
-    local e1 = Parser.expr3()
-    while Parser.peek("and") do
-        local binop = Parser.curr_tok.tag
-        Parser.advance() -- skip binop
-        local e2 = Parser.expr3()
-        e1 = AST.BinExpr(binop,e1,e2)
-    end
-
-    return e1
-end
-Parser.expr = function()
-    local e1 = Parser.expr2()
-    while Parser.peek("or") do
-        local binop = Parser.curr_tok.tag
-        Parser.advance() -- skip binop
-        local e2 = Parser.expr2()
-        e1 = AST.BinExpr(binop,e1,e2)
-    end
-
-    return e1
-end
-
-Parser.expr_list = function()
-    local head = Parser.expr()
-    local tail = AST.Empty()
-    if Parser.peek(",") then
-        Parser.advance() -- skip ","
-        -- Im using recursion here... but maybe I should use a loop
-        -- depends if I want to nestle on the left or on the right
-        -- TODO: think harder about this
-        tail = Parser.expr_list()
-    end
-    return AST.ExprList(head,tail)
-end
-
---[[
-chunk ::= block
-
-block ::= stmts [retstat] | [retstat]
-
-stmts ::= "Empty" | stmt stmts
-
-stmt ::=  `;` |
-        varlist `=` explist |
-        functioncall |
-        label |
-        break |
-        goto Name |
-        do block end |
-        while exp do block end |
-        repeat block until exp |
-        if exp then block {elseif exp then block} [else block] end |
-        for Name `=` exp `,` exp [`,` exp] do block end |
-        for namelist in explist do block end |
-        function funcname funcbody |
-        local function Name funcbody |
-        global function Name funcbody |
-        local attnamelist [`=` explist] |
-        global attnamelist [`=` explist] |
-        global [attrib] `*`
-
-retstat ::= return [explist] [`;`]
-
-varlist ::= var {`,` var}
-
-var ::=  Name | prefixexp `[` exp `]` | prefixexp `.` Name
-
-prefixexp ::= var | functioncall | `(` exp `)`
-
-attnamelist ::=  [attrib] Name [attrib] {`,` Name [attrib]}
-
-attrib ::= `<` Name `>`
-]]
-Parser.var = function()
-    if not Parser.peek("NAME") then
-        Parser.error(
-            "Expected a variable name, but "
-            ..Parser.nicefy_received(Parser.curr_tok).." instead")
-        return AST.Error()
-    end
-    local identifier = Parser.prefixexpr()
-    if Parser.peek("[") then
-        Parser.advance()
-        local index = Parser.expr()
-        identifier = AST.TableIndex(identifier,index)
-        Parser.match("]")
-    elseif Parser.peek(".") then
-        Parser.advance()
-        local field=AST.Error()
-        if Parser.peek("NAME") then
-            field = Parser.curr_tok.vak
-        end
-        Parser.match("NAME")
-        identifier = AST.TableIndex(identifier,AST.String(field))
-    end
-    return identifier
-end
-Parser.var_list = function()
-    local head = Parser.var()
-    local tail = {tag="Empty"}
-    if Parser.peek(",") then
-        Parser.advance() -- skip ","
-        tail = Parser.var_list()
-    end
-    return AST.VarList(head,tail)
-end
-Parser.elsestmt = function()
-    Parser.match("else")
-    return Parser.block()
-end
-Parser.elseifstmt = function()
-    if Parser.peek("else") then
-        return Parser.elsestmt()
-    end
-    Parser.match("elseif")
-    local condition = Parser.expr()
-    Parser.match("then")
-    local then_branch = Parser.block()
-    local else_branch = AST.Empty()
-    if Parser.peek("elseif") then
-        else_branch = Parser.elseifstmt()
-    elseif Parser.peek("else") then
-        else_branch = Parser.elsestmt()
-    end
-    return AST.IfStmt(
-        condition,
-        then_branch,
-        else_branch
-    )
-end
-Parser.ifstmt = function()
-    Parser.match("if")
-    local condition = Parser.expr()
-    Parser.match("then")
-    local then_branch = Parser.block()
-    local else_branch = AST.Empty()
-    if Parser.peek("elseif") or Parser.peek("else") then
-        else_branch = Parser.elseifstmt()
-    end
-    Parser.match("end")
-    return AST.IfStmt(condition,then_branch,else_branch)
-end
-Parser.attribute = function()
-    Parser.match("<")
-    local attribute = AST.Error()
-    if Parser.peek("NAME") then
-        attribute = AST.Name(Parser.curr_tok.val)
-    end
-    Parser.match("NAME")
-    Parser.match(">")
-    return attribute
-end
-
-
-Parser.init = function()
-    Parser.had_errors = false
-    Parser.line = Lexer.start_line
-    Parser.col = Lexer.start_col
-    Parser.curr_tok = Lexer.get_token() or Lexer.Token("Error")
-    Parser.next_line = Lexer.start_line
-    Parser.next_col = Lexer.start_col
-    Parser.next_tok = Lexer.get_token() or Lexer.Token("Error")
-end
-
 
 runtime_error = function(err_msg)
     print("[RUNTIME ERROR]: "..err_msg)
