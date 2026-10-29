@@ -907,13 +907,25 @@ AST.ReturnStmt = function(value)
     value=value}
 end
 AST.BlockStmt = function(stmts)
-    -- stmts : {stmt}
+    -- stmts : {stmt} untagged
     stmts.tag="BlockStmt"
     return stmts
 end
+AST.ForStmt = function(idx,fst,lst,inc,block)
+    -- idx : string
+    -- fst : expr
+    -- lst : expr
+    -- inc : expr
+    -- block : {stmt}
+    return {tag="ForStmt",
+    idx=idx,fst=fst,lst=lst,inc=inc,block=block}
+end
+AST.Chunk = function(block)
+    block.tag = "Chunk"
+    return block
+end
 
 escape_string = function(str)
-    local len = #str
     local new_str = {}
     for i = 1,#str do
         local char = string.sub(str,i,i)
@@ -949,15 +961,9 @@ AST.print = function(ast,identation)
     end
 
     if ast == nil then
-        io.write("ERROR")
+        io.write("--[ERROR]: Invalid ast node is nil\n")
     elseif ast.tag == nil then
-        io.write("[ERROR]: Trying to show an untagged ast node\n")
-        ident(identation)
-        for i=1,#ast do
-            AST.print(ast[i],identation+2)
-        end
-        ident(identation)
-        io.write("\n")
+        io.write("--[ERROR]: Trying to show an untagged ast node\n")
     elseif ast.tag == "NameExpr" then
         io.write(ast.name)
     elseif ast.tag == "NilExpr" then
@@ -1010,7 +1016,7 @@ AST.print = function(ast,identation)
             io.write(")\n")
         end
         for i=1,#ast.body do
-            AST.print(ast.body[i],identation+2)
+            AST.print(ast.body[i],identation+3)
         end
         ident(identation)
         io.write("end\n")
@@ -1058,7 +1064,7 @@ AST.print = function(ast,identation)
         AST.print(ast.condition,identation)
         io.write(" do\n")
         for i=1,#ast.block do
-            AST.print(ast.block[i],identation+2)
+            AST.print(ast.block[i],identation+3)
         end
         ident(identation)
         io.write("end\n")
@@ -1068,7 +1074,7 @@ AST.print = function(ast,identation)
         AST.print(ast.condition)
         io.write(" then\n")
         for i=1,#ast.then_branch do
-            AST.print(ast.then_branch[i],identation+2)
+            AST.print(ast.then_branch[i],identation+3)
         end
         local node = ast
         while #node.else_branch ~=0 do
@@ -1079,13 +1085,13 @@ AST.print = function(ast,identation)
                 AST.print(node.condition,identation)
                 io.write(" then\n")
                 for i=1,#node.then_branch do
-                    AST.print(node.then_branch[i],identation+2)
+                    AST.print(node.then_branch[i],identation+3)
                 end
             else
                 ident(identation)
                 io.write("else\n")
                 for i=1,#node.else_branch do
-                    AST.print(node.else_branch[i],identation+2)
+                    AST.print(node.else_branch[i],identation+3)
                 end
                 break
             end
@@ -1106,13 +1112,31 @@ AST.print = function(ast,identation)
         AST.print(ast.value,identation)
         io.write(";\n")
     elseif ast.tag == "BlockStmt" then
-        -- ident(identation)
-        -- io.write("do\n")
+        ident(identation)
+        io.write("do\n")
         for i=1,#ast do
-            AST.print(ast[i],identation)
+            AST.print(ast[i],identation+3)
         end
-        -- ident(identation)
-        -- io.write("end\n")
+        ident(identation)
+        io.write("end\n")
+    elseif ast.tag == "ForStmt" then
+        ident(identation)
+        io.write("for "..ast.idx.." = ")
+        AST.print(ast.fst)
+        io.write(" , ")
+        AST.print(ast.lst)
+        io.write(" , ")
+        AST.print(ast.inc)
+        io.write(" do\n")
+        for i=1,#ast.block do
+            AST.print(ast.block[i],identation+3)
+        end
+        ident(identation)
+        io.write("end\n")
+    elseif ast.tag == "Chunk" then
+        for i=1,#ast do
+            AST.print(ast[i],0)
+        end
     else
         io.write("-- [ERROR]: Unhandled AST node with tag"..ast.tag.."\n")
     end
@@ -1687,25 +1711,9 @@ Parser.stmt = function()
     elseif Parser.peek("if") then
         return Parser.ifstmt()
     elseif Parser.peek("for") then
-        -- for i=fst,lst,inc do
-        --    body
-        -- end
-
-        -- is converted to
-
-        --  local i=fst
-        --  |   while (inc > 0 and idx <= lst) or (inc <=0 and idx >= fst) do
-        --  |     body
-        --  |     i = i + inc
-        --  |-- end
-
-        -- And I make sure to keep the while stmt inside the remainder
-        -- for the local stmt "local i=fst" in order not to leak the index
-        -- varible into the parent scope.
-
         Parser.advance() -- Skip "for"
         if Parser.peek("NAME") and Parser.peek_next("=") then
-            local idx = AST.NameExpr(Parser.curr_tok.val)
+            local idx_name = Parser.curr_tok.val
             Parser.advance() -- Skip "NAME"
             Parser.advance() -- Skip "="
             local fst = Parser.expr()
@@ -1716,41 +1724,11 @@ Parser.stmt = function()
                 Parser.advance() -- Skip ","
                 inc = Parser.expr()
             end
-            if not Parser.match("do") then
-                Parser.error("Expected \"do\" after for loop header, but "
-                ..Parser.nicefy_received(Parser.curr_tok))
-            end
-            local for_body = Parser.block()
-            if not Parser.match("end") then
-                Parser.error("Unclosed for loop")
-            end
-            -- (inc > 0 and idx <= lst) or (inc <=0 and idx >= fst)
-            local while_condition = AST.BinExpr(
-                "or",
-                AST.BinExpr(
-                    "and",
-                    AST.BinExpr(">",inc,AST.NumberExpr(0)),
-                    AST.BinExpr("<=",idx,lst)
-                ),
-                AST.BinExpr(
-                    "and",
-                    AST.BinExpr("<=",inc,AST.NumberExpr(0)),
-                    AST.BinExpr(">=",idx,lst)
-                )
-            )
-            local increment_stmt = AST.AttributionStmt(idx,AST.BinExpr("+",idx,inc))
+            Parser.match("do")
+            local block = Parser.block()
+            Parser.match("end")
 
-            local while_body = {}
-            for i=1,#for_body do
-                while_body[i] = for_body[i]
-            end
-            while_body[#while_body+1] = increment_stmt
-
-            return AST.LocalStmt(
-                idx.name,
-                fst,
-                AST.WhileStmt(while_condition,while_body)
-            )
+            return AST.ForStmt(idx_name,fst,lst,inc,block)
         else
             return Parser.error("Invalid for loop iterator")
         end
@@ -1922,7 +1900,7 @@ Parser.block = function()
 end
 
 Parser.chunk = function()
-    local chunk = Parser.block()
+    local chunk = AST.Chunk(Parser.block())
     Parser.match("EOF")
     return chunk
 end
