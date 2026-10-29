@@ -912,6 +912,32 @@ AST.BlockStmt = function(stmts)
     return stmts
 end
 
+escape_string = function(str)
+    local len = #str
+    local new_str = {}
+    for i = 1,#str do
+        local char = string.sub(str,i,i)
+        if     char == "\n" then
+            new_str[i] = "\\n"
+        elseif char == "\r" then
+            new_str[i] = "\\r"
+        elseif char == "\t" then
+            new_str[i] = "\\t"
+        elseif char == "\v" then
+            new_str[i] = "\\v"
+        elseif char == "\'" then
+            new_str[i] = "\\\'"
+        elseif char == "\"" then
+            new_str[i] = "\\\""
+        elseif char == "\\" then
+            new_str[i] = "\\\\"
+        else
+            new_str[i] = char
+        end
+    end
+    return table.concat(new_str)
+end
+
 AST.print = function(ast,identation)
     identation = identation or 0
 
@@ -943,7 +969,7 @@ AST.print = function(ast,identation)
     elseif ast.tag == "NumberExpr" then
         io.write(ast.number)
     elseif ast.tag == "StringExpr" then
-        io.write("\""..ast.str.."\"")
+        io.write("\""..escape_string(ast.str).."\"")
     elseif ast.tag == "TableConsExpr" then
         io.write("{")
         for i = 1,#ast.keyvalues do
@@ -964,20 +990,25 @@ AST.print = function(ast,identation)
     elseif ast.tag == "BinExpr" then
         io.write("(")
         AST.print(ast.e1,identation)
-        io.write(ast.op)
+        io.write(" "..ast.op.." ")
         AST.print(ast.e2,identation)
         io.write(")")
     elseif ast.tag == "UnaryExpr" then
         io.write("(")
-        io.write(ast.op)
+        io.write(ast.op.." ")
         AST.print(ast.e,identation)
         io.write(")")
     elseif ast.tag == "LambdaExpr" then
         io.write("function(")
-        for i=1,#ast.params do
-            io.write(ast.params[i]..", ")
+        if #ast.params == 0 then
+            io.write(")\n")
+        else
+            io.write(ast.params[1])
+            for i=2,#ast.params do
+                io.write(", "..ast.params[i])
+            end
+            io.write(")\n")
         end
-        io.write(")\n")
         for i=1,#ast.body do
             AST.print(ast.body[i],identation+2)
         end
@@ -985,32 +1016,42 @@ AST.print = function(ast,identation)
         io.write("end\n")
     elseif ast.tag == "FuncCallExpr" then
         AST.print(ast.func,identation)
-        io.write("(")
-        for i=1,#ast.args do
-            AST.print(ast.args[i],identation)
-            io.write(", ")
+        if #ast.args == 0 then
+            io.write("()")
+        else
+            io.write("(")
+            AST.print(ast.args[1],identation)
+            for i=2,#ast.args do
+                io.write(", ")
+                AST.print(ast.args[i],identation)
+            end
+            io.write(")")
         end
-        io.write(")")
     elseif ast.tag == "FuncCallStmt" then
         ident(identation)
         AST.print(ast.func,identation)
-        io.write("(")
-        for i=1,#ast.args do
-            AST.print(ast.args[i],identation)
-            io.write(", ")
+        if #ast.args == 0 then
+            io.write("();\n")
+        else
+            io.write("(")
+            AST.print(ast.args[1],identation)
+            for i=2,#ast.args do
+                io.write(", ")
+                AST.print(ast.args[i],identation)
+            end
+            io.write(")")
+            io.write(";\n")
         end
-        io.write(")")
-        io.write("\n")
     elseif ast.tag == "AttributionStmt" then
         ident(identation)
         AST.print(ast.target,identation)
         io.write(" = ")
         AST.print(ast.value,identation)
-        io.write("\n")
+        io.write(";\n")
     elseif ast.tag == "BreakStmt" then
         ident(identation)
         io.write("break")
-        io.write("\n")
+        io.write(";\n")
     elseif ast.tag == "WhileStmt" then
         ident(identation)
         io.write("while ")
@@ -1029,10 +1070,25 @@ AST.print = function(ast,identation)
         for i=1,#ast.then_branch do
             AST.print(ast.then_branch[i],identation+2)
         end
-        ident(identation)
-        io.write("else\n")
-        for i=1,#ast.else_branch do
-            AST.print(ast.else_branch[i],identation+2)
+        local node = ast
+        while #node.else_branch ~=0 do
+            if #node.else_branch == 1 and node.else_branch[1].tag == "IfStmt" then
+                node = node.else_branch[1]
+                ident(identation)
+                io.write("elseif ")
+                AST.print(node.condition,identation)
+                io.write(" then\n")
+                for i=1,#node.then_branch do
+                    AST.print(node.then_branch[i],identation+2)
+                end
+            else
+                ident(identation)
+                io.write("else\n")
+                for i=1,#node.else_branch do
+                    AST.print(node.else_branch[i],identation+2)
+                end
+                break
+            end
         end
         ident(identation)
         io.write("end\n")
@@ -1040,7 +1096,7 @@ AST.print = function(ast,identation)
         ident(identation)
         io.write("local "..ast.name.." = ")
         AST.print(ast.value,identation)
-        io.write("\n")
+        io.write(";\n")
         for i=1,#ast.remainder do
             AST.print(ast.remainder[i],identation)
         end
@@ -1048,7 +1104,7 @@ AST.print = function(ast,identation)
         ident(identation)
         io.write("return ")
         AST.print(ast.value,identation)
-        io.write("\n")
+        io.write(";\n")
     elseif ast.tag == "BlockStmt" then
         -- ident(identation)
         -- io.write("do\n")
@@ -1058,7 +1114,7 @@ AST.print = function(ast,identation)
         -- ident(identation)
         -- io.write("end\n")
     else
-        io.write("\n\n-- [ERROR]: Unhandled AST node with tag "..ast.tag.."\n\n")
+        io.write("-- [ERROR]: Unhandled AST node with tag"..ast.tag.."\n")
     end
 end
 
@@ -2365,7 +2421,7 @@ function main()
         -- If I Should Lexer output, lex everything
         -- once. Then reinitialize the lexer
         local tok
-        print("\n\n=============================\n\n")
+        print("\n\n--=============================\n\n")
         while true do
             tok = Lexer.get_token()
 
@@ -2376,7 +2432,7 @@ function main()
             end
 
         end
-        print("\n=============================\n")
+        print("\n--=============================\n")
         Lexer.init(file_name)
     end
     Parser.init()
@@ -2393,9 +2449,9 @@ function main()
     end
 
     if not compiler_config.parser_quiet then
-        print("\n\n=============================\n\n")
+        print("\n\n--=============================\n\n")
         AST.print(ast)
-        print("\n\n=============================\n\n")
+        print("\n\n--=============================\n\n")
     end
 end
 
