@@ -653,6 +653,12 @@ Lexer.get_token = function()
                 Lexer.next() -- skip every "="
             end
             Lexer.next() -- skip "["
+            -- if the multiline string starts
+            -- with a linebreak it doesn't belong
+            -- in the string
+            if Lexer.peek() == "\n" then
+                Lexer.next()
+            end
             local starting_pos = Lexer.pos
             while true do
                 curr_char = Lexer.peek()
@@ -989,7 +995,9 @@ AST.print = function(ast,identation)
         end
         io.write("}")
     elseif ast.tag == "TableIndexExpr" then
+        io.write("(")
         AST.print(ast.table,identation)
+        io.write(")")
         io.write("[")
         AST.print(ast.index,identation)
         io.write("]")
@@ -1005,7 +1013,7 @@ AST.print = function(ast,identation)
         AST.print(ast.e,identation)
         io.write(")")
     elseif ast.tag == "LambdaExpr" then
-        io.write("function(")
+        io.write("(function(")
         if #ast.params == 0 then
             io.write(")\n")
         else
@@ -1019,9 +1027,15 @@ AST.print = function(ast,identation)
             AST.print(ast.body[i],identation+3)
         end
         ident(identation)
-        io.write("end\n")
+        io.write("end)\n")
     elseif ast.tag == "FuncCallExpr" then
+        -- as calisto just suports 1 return value for functions
+        -- maybe we should wrap functioncalls around a parenthesis
+        -- to discard other return values beyond the first
+        -- io.write("(")
+        io.write("(")
         AST.print(ast.func,identation)
+        io.write(")")
         if #ast.args == 0 then
             io.write("()")
         else
@@ -1033,9 +1047,12 @@ AST.print = function(ast,identation)
             end
             io.write(")")
         end
+        -- io.write(")")
     elseif ast.tag == "FuncCallStmt" then
         ident(identation)
+        io.write("(")
         AST.print(ast.func,identation)
+        io.write(")")
         if #ast.args == 0 then
             io.write("();\n")
         else
