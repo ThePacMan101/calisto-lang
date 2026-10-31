@@ -1924,11 +1924,11 @@ end
 
 runtime_error = function(err_msg)
     print("[RUNTIME ERROR]: "..err_msg)
-    os.exit(0)
+    os.exit()
 end
 check_number = function(val)
-    val_as_number = tonumber(val)
-    if val == nil then
+    local val_as_number = tonumber(val)
+    if val_as_number == nil then
         runtime_error(type(val).." found where a number was expected")
     end
     return val_as_number
@@ -1940,156 +1940,151 @@ check_integral = function(val)
     end
     return val_as_integral
 end
-AST.eval = function(node,env)
+check_concatenable = function(val)
+    if type(val) == "string" or type(val) == "number" then
+        return val
+    else
+        runtime_error("can't concatenate a "..type(val))
+    end
+end
+check_table = function(val)
+    if type(val) == "table" then
+        return val
+    else
+        runtime_error("expected a table, but got a "..type(val))
+    end
+end
+check_function = function(val)
+    if type(val) == "function" then
+        return val
+    else
+        runtime_error("expected a function, but got a "..type(val))
+    end
+end
+AST.evalexpr = function(node,env)
     env = env or {}
-    if     node.tag == "TableConstructor" then
+
+    if node.tag == nil then
+        print("Invalid AST node in expression")
+        os.exit()
+    end
+
+    if     node.tag == "NameExpr" then
+        return env[node.name]
+    elseif node.tag == "NilExpr" then
+        return nil
+    elseif node.tag == "TrueExpr" then
+        return true
+    elseif node.tag == "FalseExpr" then
+        return false
+    elseif node.tag == "NumberExpr" then
+        return node.number
+    elseif node.tag == "StringExpr" then
+        return node.str
+    elseif node.tag == "TableConsExpr" then
+        local kvs = node.keyvalues
         local tab = {}
-        local field_list = node.fieldlist
-        local array_len = 0
-        while field_list.tag ~= "Empty" do
-            local head = field_list.head
-            if head.key.tag == "Empty" then
-                tab[array_len+1] = AST.eval(head.val,env)
-                array_len = array_len+1
-            else
-                local key = AST.eval(head.key,env)
-                local val = AST.eval(head.val,env)
-                tab[key] = val
-            end
-            field_list = field_list.tail
+        for i=1,#kvs do
+            local key = AST.evalexpr(kvs[i].key,env)
+            local val = AST.evalexpr(kvs[i].val,env)
+            tab[key] = val
         end
         return tab
-    elseif node.tag == "Name" then
-        return env[node.identifier]
-    elseif node.tag == "TableIndex" then
-        local tab = AST.eval(node.identifier,env)
+    elseif node.tag == "TableIndexExpr" then
+        local tab = check_table(AST.evalexpr(node.table,env))
         if tab == nil then
             runtime_error("Attempted to index a nil value")
         end
-        local index = AST.eval(node.index,env)
+        local index = AST.evalexpr(node.index,env)
         return tab[index]
-    elseif node.tag == "FunctionCall" then
-        local func = AST.eval(node.identifier,env)
-        if func == nil then
-            runtime_error("Attempted to call a nil value")
-        end
-        -- I have to rasterize the list to a default
-        -- Lua list and use the unpack method in order
-        -- to call a function with a varying number of
-        -- arguments
-        local args = {}
-        local arg_list = node.args
-        while arg_list.tag ~= "Empty" do
-            local head = arg_list.head
-            args[#args+1] = AST.eval(head,env)
-            arg_list = arg_list.tail
-        end
-        return func(table.unpack(args))
-    elseif node.tag == "Nil" then
-        return nil
-    elseif node.tag == "True" then
-        return true
-    elseif node.tag == "False" then
-        return false
-    elseif node.tag == "Number" then
-        return node.val
-    elseif node.tag == "String" then
-        return node.val
- -- elseif node.tag == "FuncDef" then
- --     Lambda are not supported in
- --     the eval function, because it would
- --     require evaluation of the whole language
- --     in order to build the function body
     elseif node.tag == "BinExpr" then
-        local binop = node.binop
-        if     binop == "+" then
-            return check_number(AST.eval(node.e1,env))+check_number(AST.eval(node.e2,env))
-        elseif binop == "-" then
-            return check_number(AST.eval(node.e1,env))-check_number(AST.eval(node.e2,env))
-        elseif binop == "*" then
-            return check_number(AST.eval(node.e1,env))*check_number(AST.eval(node.e2,env))
-        elseif binop == "/" then
-            local e1 = check_number(AST.eval(node.e1,env))
-            local e2 = check_number(AST.eval(node.e2,env))
-            if e2 == 0 then
-                runtime_error("Attempted to perform "..e1..binop..e2)
-            end
-            return e1/e2
-        elseif binop == "//" then
-            local e1 = check_number(AST.eval(node.e1,env))
-            local e2 = check_number(AST.eval(node.e2,env))
-            if e2 == 0 then
-                runtime_error("Attempted to perform "..e1..binop..e2)
-            end
-            return e1//e2
-        elseif binop == "^" then
-            return check_number(AST.eval(node.e1,env))^check_number(AST.eval(node.e2,env))
-        elseif binop == "%" then
-            local e1 = check_number(AST.eval(node.e1,env))
-            local e2 = check_number(AST.eval(node.e2,env))
-            if e2 == 0 then
-                runtime_error("Attempted to perform "..e1..binop..e2)
-            end
-            return e1%e2
-        elseif binop == "&" then
-            return check_integral(AST.eval(node.e1,env))&check_integral(AST.eval(node.e2,env))
-        elseif binop == "~" then
-            return check_integral(AST.eval(node.e1,env))~check_integral(AST.eval(node.e2,env))
-        elseif binop == "|" then
-            return check_integral(AST.eval(node.e1,env))|check_integral(AST.eval(node.e2,env))
-        elseif binop == ">>" then
-            return check_integral(AST.eval(node.e1,env))>>check_integral(AST.eval(node.e2,env))
-        elseif binop == "<<" then
-            return check_integral(AST.eval(node.e1,env))<<check_integral(AST.eval(node.e2,env))
-        elseif binop == ".." then
-            local e1 = AST.eval(node.e1,env)
-            local e2 = AST.eval(node.e2,env)
-            if (type(e1) ~= "number" and type(e1) ~= "string")
-            or (type(e2) ~= "number" and type(e2) ~= "string") then
-                local wrong_type
-                if type(e1) == "string" then
-                    wrong_type = type(e2)
-                else
-                    wrong_type = type(e1)
-                end
-                runtime_error("Attempted to concatenate a "..wrong_type.." value")
-            end
-            return e1..e2
-        elseif binop == "<" then
-            return check_number(AST.eval(node.e1,env))<check_number(AST.eval(node.e2,env))
-        elseif binop == "<=" then
-            return check_number(AST.eval(node.e1,env))<=check_number(AST.eval(node.e2,env))
-        elseif binop == ">" then
-            return check_number(AST.eval(node.e1,env))>check_number(AST.eval(node.e2,env))
-        elseif binop == ">=" then
-            return check_number(AST.eval(node.e1,env))>=check_number(AST.eval(node.e2,env))
-        elseif binop == "==" then
-            return AST.eval(node.e1,env)==AST.eval(node.e2,env)
-        elseif binop == "~=" then
-            return AST.eval(node.e1,env)~=AST.eval(node.e2,env)
-        elseif binop == "and" then
-            return AST.eval(node.e1,env) and AST.eval(node.e2,env)
-        elseif binop == "or" then
-            return AST.eval(node.e1,env) or AST.eval(node.e2,env)
+        local op = node.op
+        local e1 = AST.evalexpr(node.e1,env)
+        if     op == "+" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return check_number(e1) + check_number(e2)
+        elseif op == "-" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return check_number(e1) - check_number(e2)
+        elseif op == "*" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return check_number(e1) * check_number(e2)
+        elseif op == "/" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return check_number(e1) / check_number(e2)
+        elseif op == "//" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return check_number(e1) // check_number(e2)
+        elseif op == "^" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return check_number(e1) ^ check_number(e2)
+        elseif op == "%" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return check_number(e1) ^ check_number(e2)
+        elseif op == "&" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return check_integral(e1) & check_integral(e2)
+        elseif op == "~" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return check_integral(e1) ~ check_integral(e2)
+        elseif op == "|" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return check_integral(e1) | check_integral(e2)
+        elseif op == ">>" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return check_integral(e1) >> check_integral(e2)
+        elseif op == "<<" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return check_integral(e1) << check_integral(e2)
+        elseif op == ".." then
+            local e2 = AST.evalexpr(node.e2,env)
+            return check_concatenable(e1) .. check_concatenable(e2)
+        elseif op == "<" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return e1 <  e2
+        elseif op == "<=" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return e1 <= e2
+        elseif op == ">" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return e1 >  e2
+        elseif op == ">=" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return e1 >= e2
+        elseif op == "==" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return e1 == e2
+        elseif op == "~=" then
+            local e2 = AST.evalexpr(node.e2,env)
+            return e1 ~= e2
+        elseif op == "and" then
+            return e1 and AST.evalexpr(node.e2,env)
+        elseif op == "or" then
+            return e1 or AST.evalexpr(node.e2,env)
         end
     elseif node.tag == "UnaryExpr" then
-        local unop = node.unop
-        if     unop == "-" then
-            return -check_number(AST.eval(node.e,env))
-        elseif unop == "not" then
-            kkk = 1
-            return not AST.eval(node.e,env)
-        elseif unop == "#" then
-            local val = AST.eval(node.e,env)
-            if type(val) ~= "table" then
-                runtime_error("Attempted to get length of "..type(val).." value")
-            end
-            return # val
-        elseif unop == "~" then
-            return ~ check_integral(AST.eval(node.e,env))
+        local op = node.op
+        local e = AST.evalexpr(node.e,env)
+        if op == "-" then
+            return - check_number(e)
+        elseif op == "not" then
+            return not check_number(e)
+        elseif op == "#" then
+            return # check_table(e)
+        elseif op == "~" then
+            return ~ check_integral(e)
         end
+    -- elseif node.tag == "LambdaExpr" then -- lambdas are not implemented
+    elseif node.tag == "FuncCallExpr" then
+        local func = check_function(AST.evalexpr(node.func,env))
+        local args = {}
+        for i=1,#node.args do
+            args[i] = AST.evalexpr(node.args[i],env)
+        end
+        return func(table.unpack(args))
     else
-        print("Couldn't parse a expression")
+        print("Invalid AST node in expression")
+        os.exit()
     end
 end
 
@@ -2109,39 +2104,43 @@ All IR instructions:
 Generator.init = function()
     Generator.env = {}
     Generator.consts = {}
-    Generator.cmds = {}
-end
-
-Generator.new = function(cmd_name,arg1,arg2,arg3)
-    local instruction = cmd_name
-    if arg1 ~= nil then
-        instruction = instruction.." "..arg1
-    end
-    if arg2 ~= nil then
-        instruction = instruction.." "..arg2
-    end
-    if arg3 ~= nil then
-        instruction = instruction.." "..arg3
-    end
-    Generator.cmds[#Generator.cmds+1] = instruction
-
+    Generator.opcodes = {}
+    Generator.get_instruction = {}
+    -- There are 255 possible opcodes, each is
+    -- represented by a hexnumber of kind 0x____
+    -- the rightmost byte is for options, e.g.:
+    -- stack position. The leftmostbyte is for the
+    -- command.
+    -- In the VM there can exist only at max
+    -- 255 variables in the environment at once
+    -- And there are only at most 255 possible
+    -- instructions
+    -- Obs: a table with various fields counts
+    -- as a single variable
+    Generator.get_instruction.ADD = 0x0000
+    Generator.get_instruction.SUB = 0x0100
+    -- TODO give a number to each different opcode
+    -- [...]
+    Generator.get_opcode.INVALID = 0xFF00
 end
 Generator.error = function(err_msg)
-    print("[CODEGEN ERROR] "..err_msg)
-    Generator.new("INVALID")
+    print("[ERROR]: "..err_msg)
+    os.exit(1)
 end
-Generator.LocalDecl = function(node)
-    if node.var_list.tail.tag ~= "Empty" then
-        Generator.error("Multiple attribution is not yet implemented")
-    end
-    -- TODO: for now I'm ignoring attribute list, maybe implement this later
-    if node.expr_list == "Empty" then
-        Generator.new("NULL")
-    else
-        Generator.gen(node.expr_list)
-    end
-    Generator.gen(node.var_list.head)
+Generator.new = function(instruction_name,opt)
+    -- instruction_name : string
+    -- opt : integer , 0 <= opt <= 0xFF
+    opt = opt or 0
 
+    if opt < 0 or opt > 0xFF then
+        Generator.error("Tried generating invalid option "..
+        opt.." for instruction "..instruction_name)
+    end
+
+    local opcode = opt | (Generator.get_instruction[instruction_name] or
+    Generator.error("Tried generating invalid instruction "..instruction_name))
+
+    Generator.opcodes[#Generator.opcodes+1] = opcode
 end
 --[[
 
@@ -2155,161 +2154,6 @@ getlocal 1 ???
 
 
 ]]
-
-Generator.gen = function(node)
-    if     node.tag == "Error" then
-        Generator.error("Tried Generating code "..
-        "after a Parse or Syntax Error has ocurred")
-    elseif node.tag == "TableConstructor" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "Name" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "TableIndex" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "FunctionCall" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "Nil" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "True" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "False" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "Number" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "String" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "Elipsis" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "FuncDef" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "BinExpr" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "UnaryExpr" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "ExprList" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "Empty" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "VarList" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "AttrbStmt" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "StmtList" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "Block" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "Chunk" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "Params" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "NameList" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "VarArgParam" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "Field" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "FieldList" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "LabelStmt" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "Break" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "GotoStmt" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "DoStmt" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "WhileStmt" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "RepeatStmt" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "IfStmt" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "GlobalDecl" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "GlobalDecl" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "GlobalStar" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-    elseif node.tag == "LocalDecl" then
-        Generator.error("Code Generation for "..
-        "AST Nodes with tag "..node.tag..
-        "are not yet implemented")
-        Generator.LocalDecl(node)
-    else
-        Generator.error("Invalid Instruction Found"..
-        "near an AST Node with tag "..node.tag)
-    end
-end
 
 help_message = [[
 Usage:
@@ -2438,7 +2282,7 @@ function main()
         if not Parser.match("EOF") then
             return
         end
-        print(AST.eval(ast,env))
+        print(AST.evalexpr(ast,env))
     else
         ast = Parser.chunk()
     end
