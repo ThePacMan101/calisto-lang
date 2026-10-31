@@ -2102,26 +2102,28 @@ All IR instructions:
 ]]
 
 Generator.init = function()
-    Generator.env = {}
-    Generator.consts = {}
-    Generator.opcodes = {}
-    Generator.get_instruction = {}
+    Generator.globals = {} -- : {string}
+    Generator.consts = {} -- : {string}
+    Generator.opcodes = {} -- : {integer}
+    Generator.get_instruction = {} -- : (string -> integer)
+
     -- There are 255 possible opcodes, each is
-    -- represented by a hexnumber of kind 0x____
-    -- the rightmost byte is for options, e.g.:
-    -- stack position. The leftmostbyte is for the
-    -- command.
-    -- In the VM there can exist only at max
-    -- 255 variables in the environment at once
-    -- And there are only at most 255 possible
-    -- instructions
-    -- Obs: a table with various fields counts
-    -- as a single variable
-    Generator.get_instruction.ADD = 0x0000
-    Generator.get_instruction.SUB = 0x0100
+    -- represented by a 5 byte integer.
+
+    -- The leftmost byte is for the instruction.
+    -- While the rightmost 4 bytes are for
+    -- command options, like stack positions or plain
+    -- integers or floats.
+
+    -- This means our floats are only 4 bytes or precision.
+    -- This matches standard C ints and floats, but
+    -- differs from usual Lua.
+
+    Generator.get_instruction.ADD           = 0x0000000000
+    Generator.get_instruction.SUB           = 0x0100000000
     -- TODO give a number to each different opcode
     -- [...]
-    Generator.get_opcode.INVALID = 0xFF00
+    Generator.get_instruction.INVALID       = 0xFF00000000
 end
 Generator.error = function(err_msg)
     print("[ERROR]: "..err_msg)
@@ -2132,7 +2134,7 @@ Generator.new = function(instruction_name,opt)
     -- opt : integer , 0 <= opt <= 0xFF
     opt = opt or 0
 
-    if opt < 0 or opt > 0xFF then
+    if opt < 0 or opt > 0x00FFFFFFFF then
         Generator.error("Tried generating invalid option "..
         opt.." for instruction "..instruction_name)
     end
@@ -2141,6 +2143,48 @@ Generator.new = function(instruction_name,opt)
     Generator.error("Tried generating invalid instruction "..instruction_name))
 
     Generator.opcodes[#Generator.opcodes+1] = opcode
+end
+
+Generator.gen_expr = function(node,env)
+    if node.tag == "NameExpr" then
+        for i=1,#env do
+            if env[i] == node.name then
+                Generator.new("GETLOCAL",i-1)
+                return
+            end
+        end
+        for i=1,#Generator.globals do
+            if Generator.globals[i] == node.name then
+                Generator.new("GETGLOBAL",i-1)
+                return
+            end
+        end
+        Generator.new("NIL")
+    elseif node.tag == "NilExpr" then
+        Generator.new("NIL")
+    elseif node.tag == "TrueExpr" then
+        Generator.new("TRUE")
+    elseif node.tag == "FalseExpr" then
+        Generator.new("FALSE")
+    elseif node.tag == "NumberExpr" then
+        Generator.new("NUMBER",node.number)
+    elseif node.tag == "StringExpr" then
+        for i=1,#Generator.consts do
+            if Generator.consts[i] == node.str then
+                Generator.new("STRING",i-1)
+                return
+            end
+        end
+        Generator.consts[#Generator.consts+1] = node.str
+        Generator.new("STRING",#Generator.consts-1)
+    elseif node.tag == "TableConsExpr" then
+        -- TODO
+    elseif node.tag == "TableIndexExpr" then
+    elseif node.tag == "BinExpr" then
+    elseif node.tag == "UnaryExpr" then
+    elseif node.tag == "LambdaExpr" then
+    elseif node.tag == "FuncCallExpr" then
+    end
 end
 --[[
 
