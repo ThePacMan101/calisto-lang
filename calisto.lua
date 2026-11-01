@@ -2101,6 +2101,62 @@ All IR instructions:
     NUMBER n; SETCONST k; GETCONST n ;
 ]]
 
+f32_bits = function(x)
+    -- float32 representation:
+    -- seee eeee emmm mmmm mmmm mmmm mmmm mmmm
+    -- s: sign
+    -- e: exponent
+    -- m: mantissa
+    if x ~= x then
+        return 0x7FC00000 -- NaN
+        -- 0111 1111 1100 0000 0000 0000 0000 0000
+    end
+    local sign = 0
+    if x < 0 then
+        sign = 0x80000000
+        -- 1000 0000 0000 0000 0000 0000 0000 0000
+        x = -x
+    end
+    if x == 0 then
+        return sign
+    end
+    if x == math.huge then
+        return sign + 0x7F800000 -- +inf/-inf
+        -- 0111 1111 1000 0000 0000 0000 0000 0000
+    end
+    local e = 0x7F
+    -- exponent for sci. notation in float representation
+    -- -0x7F means exponent 0
+    -- 0111 1111
+    while x >= 2 do
+        x = x / 2
+        e = e + 1
+    end
+    while x < 1 and e > 1 do
+        x = x * 2
+        e = e - 1
+    end
+
+    local m
+    if x < 1 then
+        -- too small for normal range (< 2^-126)
+        -- remove implicit leading 1. exponent field is zero
+        e = 0
+        m = x*0x800000 -- 0000 0000 1000 0000 0000 0000 0000 0000
+    else
+        m = (x-1)*0x800000
+    end
+    m = math.floor(m + 1/2)
+    if m == 0x800000 then
+        m = 0
+        e = e + 1
+    end
+    if e >= 0xFF then -- exponent too big makes the number infinity
+        return sign + 0x7F800000 -- +inf/-inf
+    end
+    return sign + e*0x800000 + m
+end
+
 Generator.init = function()
     Generator.globals = {} -- : {string}
     Generator.consts = {} -- : {string}
@@ -2119,11 +2175,40 @@ Generator.init = function()
     -- This matches standard C ints and floats, but
     -- differs from usual Lua.
 
-    Generator.get_instruction.ADD           = 0x0000000000
-    Generator.get_instruction.SUB           = 0x0100000000
+    -- Constants
+    Generator.get_instruction.INT           = 0x00<<32
+    Generator.get_instruction.FLOAT         = 0x01<<32
+
+    -- Binary Operators
+    Generator.get_instruction.ADD           = 0xA0<<32
+    Generator.get_instruction.SUB           = 0xA1<<32
+    Generator.get_instruction.MUL           = 0xA2<<32
+    Generator.get_instruction.DIV           = 0xA3<<32
+    Generator.get_instruction.DIVINT        = 0xA4<<32
+    Generator.get_instruction.POW           = 0xA5<<32
+    Generator.get_instruction.MOD           = 0xA6<<32
+    Generator.get_instruction.BAND          = 0xA7<<32
+    Generator.get_instruction.XOR           = 0xA8<<32
+    Generator.get_instruction.BOR           = 0xA9<<32
+    Generator.get_instruction.RSHIFT        = 0xAA<<32
+    Generator.get_instruction.LSHIFT        = 0xAB<<32
+    Generator.get_instruction.CAT           = 0xAC<<32
+    Generator.get_instruction.LT            = 0xAD<<32
+    Generator.get_instruction.LEQ           = 0xAE<<32
+    Generator.get_instruction.GT            = 0xAF<<32
+    Generator.get_instruction.GEQ           = 0xB0<<32
+    Generator.get_instruction.EQ            = 0xB1<<32
+    Generator.get_instruction.NEQ           = 0xB2<<32
+    Generator.get_instruction.LAND          = 0xB3<<32
+    Generator.get_instruction.LOR           = 0xB4<<32
+    -- Unary Operators
+    Generator.get_instruction.NEG           = 0xB5<<32
+    Generator.get_instruction.LNOT          = 0xB6<<32
+    Generator.get_instruction.SIZE          = 0xB7<<32
+    Generator.get_instruction.BNOT          = 0xB8<<32
     -- TODO give a number to each different opcode
     -- [...]
-    Generator.get_instruction.INVALID       = 0xFF00000000
+    Generator.get_instruction.INVALID       = 0xFF<<32
 end
 Generator.error = function(err_msg)
     print("[ERROR]: "..err_msg)
@@ -2134,7 +2219,7 @@ Generator.new = function(instruction_name,opt)
     -- opt : integer , 0 <= opt <= 0xFF
     opt = opt or 0
 
-    if opt < 0 or opt > 0x00FFFFFFFF then
+    if opt < 0 or opt > 0xFFFFFFFF then
         Generator.error("Tried generating invalid option "..
         opt.." for instruction "..instruction_name)
     end
@@ -2145,13 +2230,50 @@ Generator.new = function(instruction_name,opt)
     Generator.opcodes[#Generator.opcodes+1] = opcode
 end
 
+env_show = function(env)
+    local head = env
+    io.write("{")
+    while head ~= nil do
+        io.write("["..(head.val or "nil")..
+        ":"..head.idx.."]->")
+        head = head.next
+    end
+    io.write("nil}\n")
+end
+env_push = function(env,entry)
+    if env == nil then
+        return {val=entry,idx=0,next=nil}
+    end
+    return {val=entry,idx=env.idx+1,next=env}
+end
+env_pop = function(env)
+    if env == nil then
+        return nil
+    end
+    return env.next
+end
+env_getidx = function(env,entry)
+    local head = env
+    while head ~= nil do
+        if head.val == entry then
+            return head.idx
+        end
+        head = head.next
+    end
+    return nil
+end
+
 Generator.gen_expr = function(node,env)
+    -- env : {val=...,next=...}  | nil
+    -- val : string
+    -- next : {val=...,next=...} | nil
+    if node == nil then
+        Generator.error("Found a nil AST node in an expression")
+    end
     if node.tag == "NameExpr" then
-        for i=1,#env do
-            if env[i] == node.name then
-                Generator.new("GETLOCAL",i-1)
-                return
-            end
+        local idx = env_getidx(env,node.name)
+        if idx ~= nil then
+            Generator.new("GETLOCAL",idx)
         end
         for i=1,#Generator.globals do
             if Generator.globals[i] == node.name then
@@ -2167,7 +2289,25 @@ Generator.gen_expr = function(node,env)
     elseif node.tag == "FalseExpr" then
         Generator.new("FALSE")
     elseif node.tag == "NumberExpr" then
-        Generator.new("NUMBER",node.number)
+        if math.type(node.number) == "float" then
+            Generator.new("FLOAT",node.number)
+        elseif math.type(node.number) == "integer" then
+            if node.number > 0xFFFFFFFF do
+                local higher_bits = node.number >> 32
+                local lower_bits  = node.number & 0xFFFFFFFF
+                -- generate: ((high << 32) + low)
+                Generator.new("INTEGER",higher_bits)
+                Generator.new("INTEGER",32)
+                Generator.new("LSHFT")
+                Generator.new("INTEGER",lower_bits)
+                Generator.new("ADD")
+            else
+                Generator.new("INTEGER",node.number)
+            end
+        else
+            Generator.error("Couldn't Generate instruction for number "
+            ..node.number.." of type "..math.type(node.number))
+        end
     elseif node.tag == "StringExpr" then
         for i=1,#Generator.consts do
             if Generator.consts[i] == node.str then
@@ -2180,10 +2320,133 @@ Generator.gen_expr = function(node,env)
     elseif node.tag == "TableConsExpr" then
         -- TODO
     elseif node.tag == "TableIndexExpr" then
+        -- TODO
     elseif node.tag == "BinExpr" then
+        Generator.gen_expr(node.e1,env)
+        Generator.gen_expr(node.e2,env)
+
+        if     node.op == "+" then
+            Generator.new("ADD")
+        elseif node.op == "-" then
+            Generator.new("SUB")
+        elseif node.op == "*" then
+            Generator.new("MUL")
+        elseif node.op == "/" then
+            Generator.new("DIV")
+        elseif node.op == "//" then
+            Generator.new("DIVINT")
+        elseif node.op == "^" then
+            Generator.new("POW")
+        elseif node.op == "%" then
+            Generator.new("MOD")
+        elseif node.op == "&" then
+            Generator.new("BAND")
+        elseif node.op == "~" then
+            Generator.new("XOR")
+        elseif node.op == "|" then
+            Generator.new("BOR")
+        elseif node.op == ">>" then
+            Generator.new("RSHIFT")
+        elseif node.op == "<<" then
+            Generator.new("LSHIFT")
+        elseif node.op == ".." then
+            Generator.new("CAT")
+        elseif node.op == "<" then
+            Generator.new("LT")
+        elseif node.op == "<=" then
+            Generator.new("LEQ")
+        elseif node.op == ">" then
+            Generator.new("GT")
+        elseif node.op == ">=" then
+            Generator.new("GEQ")
+        elseif node.op == "==" then
+            Generator.new("EQ")
+        elseif node.op == "~=" then
+            Generator.new("NEQ")
+        elseif node.op == "and" then
+            Generator.new("LAND")
+        elseif node.op == "or" then
+            Generator.new("LOR")
+        else
+            Generator.error("Unkown binary operator "..(node.op or "nil"))
+        end
     elseif node.tag == "UnaryExpr" then
+        Generator.gen_expr(node.e)
+        if     node.op == "~" then
+            Generator.new("BNOT")
+        elseif node.op == "#" then
+            Generator.new("SIZE")
+        elseif node.op == "not" then
+            Generator.new("LNOT")
+        elseif node.op == "-" then
+            Generator.new("NEG")
+        else
+            Generator.error("Unkown unary operator "..(node.op or "nil"))
+        end
     elseif node.tag == "LambdaExpr" then
+        -- TODO
     elseif node.tag == "FuncCallExpr" then
+<65;125;21M        -- TODO
+    else
+        Generator.error("Unkown AST node in expression: "..node.tag)
+    end
+end
+
+
+Generator.gen_stmt = function(node,env)
+    if node == nil then
+        Generator.error("Found a nil AST node in a statement")
+    end
+
+    if node.tag == "FuncCallStmt" then
+        -- TODO
+    elseif node.tag == "AttributionStmt" then
+        -- TODO
+    elseif node.tag == "BreakStmt" then
+        -- TODO
+    elseif node.tag == "WhileStmt" then
+        -- TODO
+    elseif node.tag == "IfStmt" then
+        -- TODO
+    elseif node.tag == "LocalStmt" then
+        Generator.gen_expr(node.value,env)
+        local new_env = {}
+        for i=1,#env do new_env[i]=env[i] end
+        for i=1,#new_env do
+            if new_env[i] == node.target then
+                new_env[i] = nil
+            end
+        end
+        -- TODO
+        -- local x = 10
+        -- do
+        --    local x = x + 10
+        --    print(x)
+        -- end
+        -- print(x)
+        -- What is the bytecode sequence
+        -- generated here?
+
+        -- INT 10
+        -- GETLOCAL 1 -- outer x
+        -- INT 10
+        -- GETGLOBAL 1 -- print
+        -- GETLOCAL 2  -- inner x
+        -- CALL
+        -- GETGLOBAL 1 -- print
+        -- GETLOCAL 1 -- outer x
+        -- CALL
+
+    elseif node.tag == "ReturnStmt" then
+        -- TODO
+    elseif node.tag == "ForStmt" then
+        -- TODO
+    elseif node.tag == "BlockStmt" then
+        -- TODO
+    elseif node.tag == "Chunk" then
+        -- TODO
+    else
+        Generator.error("Unknown AST node in statement: "..node.tag)
     end
 end
 --[[
