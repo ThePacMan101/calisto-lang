@@ -6,7 +6,7 @@ print(s:lower())
 print(s:len(), #s)
 print(s:sub(5, 9), s:sub(-3), s:sub(-8, -5))
 print(string.rep("ab", 4), ("-"):rep(10), ("x"):rep(3, ","))
-print(s:find("fox"), s:find("cat"))
+print(s:match("()fox"), s:match("()cat"))
 print(s:match("(%a+) dog"))
 print(string.byte("A"), string.char(72, 105))
 print(("hello"):reverse())
@@ -58,7 +58,14 @@ print(enc, caesar(enc, -3))
 
 -- Palindromes
 local function is_palindrome(str)
-   local clean = str:lower():gsub("[^%a]", "")
+   local lower = str:lower()
+   local clean = ""
+   for i = 1, #lower do
+      local c = lower:sub(i, i)
+      if c >= "a" and c <= "z" then
+         clean = clean .. c
+      end
+   end
    return clean == clean:reverse()
 end
 print(is_palindrome("A man, a plan, a canal: Panama"), is_palindrome("calisto"))

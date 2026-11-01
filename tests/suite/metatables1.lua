@@ -1,4 +1,4 @@
--- Operator overloading with metatables, plus pcall/error
+-- Operator overloading with metatables, plus errors as return values
 local Vec = {}
 Vec.__index = Vec
 
@@ -51,17 +51,19 @@ guarded.b = 21
 guarded.a = 100
 print(guarded.a, guarded.b, table.concat(log, ","))
 
--- Errors and pcall
+-- Errors reported through a single result table instead of pcall
 local function safe_div(x, y)
    if y == 0 then
-      error("division by zero", 0)
+      return {ok = false, err = "division by zero", code = 42}
    end
-   return x / y
+   return {ok = true, value = x / y}
 end
-print(pcall(safe_div, 10, 4))
-print(pcall(safe_div, 1, 0))
-local function fail_with_code() error({code = 42}) end
-print(select(2, pcall(fail_with_code)).code)
-local ok = pcall(function() error({code = 7}) end)
-print(ok)
-print(select(2, pcall(error, "plain message", 0)))
+local function show_result(r)
+   if r.ok then
+      return "ok: " .. r.value
+   end
+   return "error " .. r.code .. ": " .. r.err
+end
+print(show_result(safe_div(10, 4)))
+print(show_result(safe_div(1, 0)))
+print(safe_div(9, 3).ok, safe_div(9, 0).ok, safe_div(9, 0).value)

@@ -64,6 +64,5 @@ for i = 1, #letters do
 end
 print()
 
-print(table.unpack({1, 2, 3}))
-print(select("#", 1, 2, 3), select(2, "a", "b", "c"))
-print(next({}), rawlen({1, 2}), rawequal(t, t), rawget(rec, "x"))
+print(table.concat({1, 2, 3}, " "), #{"a", "b", "c"}, ({"a", "b", "c"})[2])
+print(rawlen({1, 2}), rawequal(t, t), rawequal(k1, k2), rawget(rec, "x"), rawget(rec, "missing"))
