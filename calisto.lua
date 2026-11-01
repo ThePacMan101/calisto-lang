@@ -200,21 +200,6 @@ Lexer.get_text_at_line = function(line)
     end
     return text
 end
-Lexer.synchronize = function(char_list)
-    char_list = char_list or {"\n",nil}
-    local should_stop = function(char)
-        if char == nil then return true end
-        for i=1,#char_list do
-            if char == char_list[i] then
-                return true
-            end
-        end
-        return false
-    end
-    while not (should_stop(Lexer.peek())) do
-        Lexer.next()
-    end
-end
 Lexer.error = function(err_msg)
     if not compiler_config.lexer_error_msgs then return end
     print("[SYNTAX ERROR] "..err_msg .." at line ".. Lexer.start_line .." position ".. Lexer.start_col)
