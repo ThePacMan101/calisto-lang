@@ -2158,7 +2158,7 @@ f32_bits = function(x)
 end
 
 Generator.init = function()
-    Generator.globals = {} -- : {string}
+    Generator.globalenv = {} -- : {string}
     Generator.consts = {} -- : {string}
     Generator.opcodes = {} -- : {integer}
     Generator.get_instruction = {} -- : (string -> integer)
@@ -2175,43 +2175,121 @@ Generator.init = function()
     -- This matches standard C ints and floats, but
     -- differs from usual Lua.
 
+    -- Invalid Instruction
+    Generator.get_instruction.INVALID       = 0x00<<32
+    -- If the compiler generates this, there's a bug!
+
     -- Constants
-    Generator.get_instruction.INT           = 0x00<<32
-    Generator.get_instruction.FLOAT         = 0x01<<32
+    Generator.get_instruction.INT           = 0x01<<32
+    -- Gets the number as an int32 as its
+    -- argument and pushes the number onto the stack
+    Generator.get_instruction.FLOAT         = 0x02<<32
+    -- Gets the number as an float32 as its
+    -- argument and pushes the number onto the stack
+    Generator.get_instruction.STRING        = 0x03<<32
+    -- Gets a reference (int) to the constant table as
+    -- its argument and pushes the string onto the stack
+    Generator.get_instruction.NEWTABLE      = 0x04<<32
+    -- Gets an integer n as an argument, POPs 2*n values from the
+    -- stack, each pair becomes, in order, a key and a value in the
+    -- produced table, then pushes the table onto the stack
 
     -- Binary Operators
-    Generator.get_instruction.ADD           = 0xA0<<32
-    Generator.get_instruction.SUB           = 0xA1<<32
-    Generator.get_instruction.MUL           = 0xA2<<32
-    Generator.get_instruction.DIV           = 0xA3<<32
-    Generator.get_instruction.DIVINT        = 0xA4<<32
-    Generator.get_instruction.POW           = 0xA5<<32
-    Generator.get_instruction.MOD           = 0xA6<<32
-    Generator.get_instruction.BAND          = 0xA7<<32
-    Generator.get_instruction.XOR           = 0xA8<<32
-    Generator.get_instruction.BOR           = 0xA9<<32
-    Generator.get_instruction.RSHIFT        = 0xAA<<32
-    Generator.get_instruction.LSHIFT        = 0xAB<<32
-    Generator.get_instruction.CAT           = 0xAC<<32
-    Generator.get_instruction.LT            = 0xAD<<32
-    Generator.get_instruction.LEQ           = 0xAE<<32
-    Generator.get_instruction.GT            = 0xAF<<32
-    Generator.get_instruction.GEQ           = 0xB0<<32
-    Generator.get_instruction.EQ            = 0xB1<<32
-    Generator.get_instruction.NEQ           = 0xB2<<32
-    Generator.get_instruction.LAND          = 0xB3<<32
-    Generator.get_instruction.LOR           = 0xB4<<32
+    -- Each instruction pops two numbers n2 and n1 from the stack
+    -- and pushes the result of n1 op n2
+    -- (15-20)
+    -- INT 10       | [15]
+    -- INT 20       | [15,20]
+    -- SUB          | [-5]
+    Generator.get_instruction.ADD           = 0xA0<<32 -- +
+    Generator.get_instruction.SUB           = 0xA1<<32 -- -
+    Generator.get_instruction.MUL           = 0xA2<<32 -- *
+    Generator.get_instruction.DIV           = 0xA3<<32 -- /
+    Generator.get_instruction.DIVINT        = 0xA4<<32 -- //
+    Generator.get_instruction.POW           = 0xA5<<32 -- ^
+    Generator.get_instruction.MOD           = 0xA6<<32 -- %
+    Generator.get_instruction.BAND          = 0xA7<<32 -- &
+    Generator.get_instruction.XOR           = 0xA8<<32 -- ~
+    Generator.get_instruction.BOR           = 0xA9<<32 -- |
+    Generator.get_instruction.RSHIFT        = 0xAA<<32 -- >>
+    Generator.get_instruction.LSHIFT        = 0xAB<<32 -- <<
+    Generator.get_instruction.CAT           = 0xAC<<32 -- ..
+    Generator.get_instruction.LT            = 0xAD<<32 -- <
+    Generator.get_instruction.LEQ           = 0xAE<<32 -- <=
+    Generator.get_instruction.GT            = 0xAF<<32 -- >
+    Generator.get_instruction.GEQ           = 0xB0<<32 -- >=
+    Generator.get_instruction.EQ            = 0xB1<<32 -- ==
+    Generator.get_instruction.NEQ           = 0xB2<<32 -- ~=
+    Generator.get_instruction.LAND          = 0xB3<<32 -- and
+    Generator.get_instruction.LOR           = 0xB4<<32 -- or
+
     -- Unary Operators
-    Generator.get_instruction.NEG           = 0xB5<<32
-    Generator.get_instruction.LNOT          = 0xB6<<32
-    Generator.get_instruction.SIZE          = 0xB7<<32
-    Generator.get_instruction.BNOT          = 0xB8<<32
-    -- TODO give a number to each different opcode
+    -- Each operator pops a number from the stack and pushes
+    -- the result of operating on it
+    -- (not (-10))
+    -- INT 10       | [10]
+    -- NEG          | [-10]
+    -- LNOT         | [false]
+    Generator.get_instruction.NEG           = 0xB5<<32 -- -
+    Generator.get_instruction.LNOT          = 0xB6<<32 -- not
+    Generator.get_instruction.SIZE          = 0xB7<<32 -- #
+    Generator.get_instruction.BNOT          = 0xB8<<32 -- ~
+
+    -- Statement Operators
+    Generator.get_instruction.GETLOCAL      = 0xC0<<32
+    -- Gets a stack pointer (int) as an argument, pushes onto
+    -- the stack the value at that was at the pointed position
+    Generator.get_instruction.SETLOCAL      = 0xC1<<32
+    -- Gets a stack pointer (int) as an argument, pops a value
+    -- from the stack and sets the value on the stack in the
+    -- pointed position
+    -- local x = 10
+    -- x = x + 20
+    -- INT 10       | [10]
+    -- GETLOCAL 1   | [10,10]
+    -- INT 20       | [10,10,20]
+    -- ADD          | [10,30]
+    -- SETLOCAL 1   | [30]
+    Generator.get_instruction.GETGLOBAL     = 0xC2<<32
+    -- Gets a stack pointer (int) as an argument, pushes onto
+    -- the stack the value at that was at the pointed position
+    Generator.get_instruction.SETGLOBAL     = 0xC3<<32
+    -- Gets a stack pointer (int) as an argument, pops a value
+    -- from the stack and sets the value on the stack in the
+    -- pointed position?
+    -- x = 10
+    -- x = x + 20
+    -- INT 10       | [10]
+    -- SETGLOBAL 1  | [] -- x is set to 10
+    -- GETGLOBAL 1  | [10]
+    -- INT 20       | [10,20]
+    -- ADD          | [30]
+    -- SETGLOBAL 1  | [] -- x is set to 30
+    Generator.get_instruction.SETTABLE      = 0xC4<<32
+    -- Pops a value and a table from the stack and sets
+    -- the table field to the given value
+    -- tab.x = 10
+    -- INT 10               | [tab{},10]
+    -- GETLOCAL 1 -- tab    | [tab{},10,tab{}]
+    -- STRING 1   -- "x"    | [tab{},10,tab{},"x"]
+    -- SETTABLE             | [tab{x=10}]
+    -- Generator.get_instruction.CALL          = 0xC5<<32
+    -- -- Gets an integer n as an argument. Pops a function
+    -- -- from the stack, then pops n arguments from the stack.
+    -- -- Calls the function with those arguments in order
+    -- -- and pushes the return value onto the stack
+    -- -- print(1,2,3)
+    -- -- INT 1        | [1]
+    -- -- INT 2        | [1,2]
+    -- -- INT 3        | [1,2,3]
+    -- -- GETGLOBAL 1  | [1,2,3,print]
+    -- -- CALL 3       | [retval]
+
     -- [...]
-    Generator.get_instruction.INVALID       = 0xFF<<32
 end
 Generator.error = function(err_msg)
     print("[ERROR]: "..err_msg)
+    Generator.new("INVALID")
     os.exit(1)
 end
 Generator.new = function(instruction_name,opt)
@@ -2230,27 +2308,27 @@ Generator.new = function(instruction_name,opt)
     Generator.opcodes[#Generator.opcodes+1] = opcode
 end
 
-env_show = function(env)
-    local head = env
-    io.write("{")
-    while head ~= nil do
-        io.write("["..(head.val or "nil")..
-        ":"..head.idx.."]->")
-        head = head.next
-    end
-    io.write("nil}\n")
-end
+-- env_show = function(env)
+--     local head = env
+--     io.write("{")
+--     while head ~= nil do
+--         io.write("["..(head.val or "nil")..
+--         ":"..head.idx.."]->")
+--         head = head.next
+--     end
+--     io.write("nil}\n")
+-- end
+-- env_pop = function(env)
+--     if env == nil then
+--         return nil
+--     end
+--     return env.next
+-- end
 env_push = function(env,entry)
     if env == nil then
         return {val=entry,idx=0,next=nil}
     end
     return {val=entry,idx=env.idx+1,next=env}
-end
-env_pop = function(env)
-    if env == nil then
-        return nil
-    end
-    return env.next
 end
 env_getidx = function(env,entry)
     local head = env
@@ -2261,6 +2339,18 @@ env_getidx = function(env,entry)
         head = head.next
     end
     return nil
+end
+globalenv_getidx = function(entry)
+    for i=1,#Generator.globalenv do
+        if Generator.globalenv[i] == entry then
+            return i-1
+        end
+    end
+    return nil
+end
+globalenv_push = function(entry)
+    Generator.globalenv[#Generator.globalenv+1] = entry
+    return #Generator.globalenv-1
 end
 
 Generator.gen_expr = function(node,env)
@@ -2274,12 +2364,12 @@ Generator.gen_expr = function(node,env)
         local idx = env_getidx(env,node.name)
         if idx ~= nil then
             Generator.new("GETLOCAL",idx)
+            return
         end
-        for i=1,#Generator.globals do
-            if Generator.globals[i] == node.name then
-                Generator.new("GETGLOBAL",i-1)
-                return
-            end
+        idx = globalenv_getidx(node.name)
+        if idx ~= nil then
+            Generator.new("GETGLOBAL",idx)
+            return
         end
         Generator.new("NIL")
     elseif node.tag == "NilExpr" then
@@ -2318,7 +2408,13 @@ Generator.gen_expr = function(node,env)
         Generator.consts[#Generator.consts+1] = node.str
         Generator.new("STRING",#Generator.consts-1)
     elseif node.tag == "TableConsExpr" then
-        -- TODO
+        for i=1,#node.keyvalues do
+            local key = node.keyvalues[i].key
+            local val = node.keyvalues[i].val
+            Generator.gen_expr(key,env)
+            Generator.gen_expr(val,env)
+        end
+        Generator.new("NEWTABLE",#node.keyvalues)
     elseif node.tag == "TableIndexExpr" then
         -- TODO
     elseif node.tag == "BinExpr" then
@@ -2385,8 +2481,10 @@ Generator.gen_expr = function(node,env)
         end
     elseif node.tag == "LambdaExpr" then
         -- TODO
+        Generator.new("INVALID")
     elseif node.tag == "FuncCallExpr" then
         -- TODO
+        Generator.new("INVALID")
     else
         Generator.error("Unkown AST node in expression: "..node.tag)
     end
@@ -2400,24 +2498,33 @@ Generator.gen_stmt = function(node,env)
 
     if node.tag == "FuncCallStmt" then
         -- TODO
+        Generator.new("INVALID")
     elseif node.tag == "AttributionStmt" then
-        -- TODO
+        Generator.gen_expr(node.value,env)
+        if node.target.tag == "NameExpr" then
+            local idx = env_getidx(env,node.target.name)
+            if idx ~= nil then
+                Generator.new("SETLOCAL",idx)
+                return
+            end
+            local idx = globalenv_push(node.target.name)
+            Generator.new("SETGLOBAL",idx)
+        elseif node.target.tag == "TableIndexExpr" then
+            Generator.gen_expr(node.target,env)
+            Generator.new("SETTABLE")
+        end
     elseif node.tag == "BreakStmt" then
         -- TODO
+        Generator.new("INVALID")
     elseif node.tag == "WhileStmt" then
         -- TODO
+        Generator.new("INVALID")
     elseif node.tag == "IfStmt" then
         -- TODO
+        Generator.new("INVALID")
     elseif node.tag == "LocalStmt" then
         Generator.gen_expr(node.value,env)
-        local new_env = {}
-        for i=1,#env do new_env[i]=env[i] end
-        for i=1,#new_env do
-            if new_env[i] == node.target then
-                new_env[i] = nil
-            end
-        end
-        -- TODO
+        Generator.gen_stmt(remainder,env_push(env,node.name))
         -- local x = 10
         -- do
         --    local x = x + 10
@@ -2439,12 +2546,16 @@ Generator.gen_stmt = function(node,env)
 
     elseif node.tag == "ReturnStmt" then
         -- TODO
+        Generator.new("INVALID")
     elseif node.tag == "ForStmt" then
         -- TODO
+        Generator.new("INVALID")
     elseif node.tag == "BlockStmt" then
         -- TODO
+        Generator.new("INVALID")
     elseif node.tag == "Chunk" then
         -- TODO
+        Generator.new("INVALID")
     else
         Generator.error("Unknown AST node in statement: "..node.tag)
     end
