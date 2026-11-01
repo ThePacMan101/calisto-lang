@@ -8,85 +8,17 @@
 ███    ███   ███    ███ ███▌    ▄ ███     ▄█    ███     ███     ███    ███
 ████████▀    ███    █▀  █████▄▄██ █▀    ▄████████▀     ▄████▀    ▀██████▀
                         ▀
-
-       _
-      | |    _____  _____ _ __
-      | |   / _ \ \/ / _ \ '__|
-      | |__|  __/>  <  __/ |
-      |_____\___/_/\_\___|_|
-
-
-    Analise Lexica:
-        - recebe uma string
-        - produz uma sequencia de tokens
-
-    palavras reservadas de Lua:
-        and       break     do        else      elseif    end
-        false     for       function  global    goto      if
-        in        local     nil       not       or        repeat
-        return    then      true      until     while
-
-    simbolos em Lua:
-        +     -     *     /     %     ^     #
-        &     ~     |     <<    >>    //
-        ==    ~=    <=    >=    <     >     =
-        (     )     {     }     [     ]     ::
-        ;     :     ,     .     ..    ...
-
-    numeros:
-        10     6e-2    4.
-        5.14    .3    0x12
-
-    strings:
-        a string inteira eh um token so, pois o parser nao
-        esta interessado no conteudo da string
-
-    comentarios:
-        -- comentario numero 1 [\n]
-        --[[ comentario numero 2 ]]
-
-    partes de um token:
-        - categoria (nome,numero,+,-,else,[...])
-            [importa para o parser]
-        - valor semantico (valor do numero, conteudo da string)
-            [nao importa para o parser]
-        - numero da linha e coluna
-
-    como lidar com tokens que comecam parecido?
-    ex: . vs .. , < vs <= , [...]
-    resposta: sempre escolher o mais comprido! O Lexer eh guloso!
-    6..7 vira [6.0][0.7]
-
-
-
-
-
-
-
-
-
-
-
-
 ]================================================================================]
 
 compiler_config = {
     lexer_error_msgs = true,
     parser_error_msgs = true,
     lexer_quiet  = true,
+    generator_quiet = true,
     parser_quiet  = true,
     eval_expression  = false
 }
--- Lexer  = {
---     initialized,
---     code_string,
---     pos,
---     line,
---     col,
---     start_pos,
---     start_line,
---     start_col
--- }
+
 Lexer = {}
 
 Lexer.init = function(file_name)
@@ -689,104 +621,6 @@ Lexer.get_token = function()
         return nil
     end
 end
-
---[[
-
-Analise Sintatica
-
-    Recebe os tokens do lexer
-
-    Se o programa estiver sintaticamente invalido: SYNTAX ERROR
-
-    Se estiver sintaticamente valido, produz uma ARVORE SINTATICA
-
-        Dois tipos de Arvore:
-            ARVORE CONCRETA: Igual a gramatica
-            ARVORE ABSTRATA: Faz algumas simplificacoes,
-            traduz acucar sintatico, nao se preocupa com
-            todas as virgulas, etc
-
-
-    Como construir a Arvore dada uma sequencia de tokens?
-
-        Algoritmo de Parser recursivo descendente
-
-    Sintaxe Completa de Lua:
-
-    chunk ::= block
-
-    block ::= {stat} [retstat]
-
-    stat ::=  `;` |
-        varlist `=` explist |
-        functioncall |
-        label |
-        break |
-        goto Name |
-        do block end |
-        while exp do block end |
-        repeat block until exp |
-        if exp then block {elseif exp then block} [else block] end |
-        for Name `=` exp `,` exp [`,` exp] do block end |
-        for namelist in explist do block end |
-        function funcname funcbody |
-        local function Name funcbody |
-        global function Name funcbody |
-        local attnamelist [`=` explist] |
-        global attnamelist [`=` explist] |
-        global [attrib] `*`
-
-    attnamelist ::=  [attrib] Name [attrib] {`,` Name [attrib]}
-
-    attrib ::= `<` Name `>`
-
-    retstat ::= return [explist] [`;`]
-
-    label ::= `::` Name `::`
-
-    funcname ::= Name {`.` Name} [`:` Name]
-
-    varlist ::= var {`,` var}
-
-    var ::=  Name | prefixexp `[` exp `]` | prefixexp `.` Name
-
-    namelist ::= Name {`,` Name}
-
-    explist ::= exp {`,` exp}
-
-    exp ::=  nil | false | true | Numeral | LiteralString | `...` | functiondef |
-        prefixexp | tableconstructor | exp binop exp | unop exp
-
-    prefixexp ::= var | functioncall | `(` exp `)`
-
-    functioncall ::=  prefixexp args | prefixexp `:` Name args
-
-    args ::=  `(` [explist] `)` | tableconstructor | LiteralString
-
-    functiondef ::= function funcbody
-
-    funcbody ::= `(` [parlist] `)` block end
-
-    parlist ::= namelist [`,` varargparam] | varargparam
-
-    varargparam ::= `...` [Name]
-
-    tableconstructor ::= `{` [fieldlist] `}`
-
-    fieldlist ::= field {fieldsep field} [fieldsep]
-
-    field ::= `[` exp `]` `=` exp | Name `=` exp | exp
-
-    fieldsep ::= `,` | `;`
-
-    binop ::=  `+` | `-` | `*` | `/` | `//` | `^` | `%` |
-        `&` | `~` | `|` | `>>` | `<<` | `..` |
-        `<` | `<=` | `>` | `>=` | `==` | `~=` |
-        and | or
-
-    unop ::= `-` | not | `#` | `~`
-
-]]
 
 AST = {}
 
@@ -2075,17 +1909,6 @@ end
 
 Generator = {}
 
---[[
-All IR instructions:
-
-    ADD ; SUB ; MUL ; MOD ; SIZ ; NOT ; AND ; OR ;
-    BNEG ; BXOR ; BAND ; BOR ; CAT ; POW ;
-
-    GETLOCAL n ; SETLOCAL n ; GETGLOBAL n; SETGLOBAL n;
-
-    NUMBER n; SETCONST k; GETCONST n ;
-]]
-
 f32_bits = function(x)
     -- float32 representation:
     -- seee eeee emmm mmmm mmmm mmmm mmmm mmmm
@@ -2545,18 +2368,6 @@ Generator.gen_stmt = function(node,env)
         Generator.error("Unknown AST node in statement: "..node.tag)
     end
 end
---[[
-
-TODO: what to do here?
-local x = 10+5
-local y = x + 1
-number 10
-number 5
-add
-getlocal 1 ???
-
-
-]]
 
 help_message = [[
 Usage:
@@ -2588,10 +2399,15 @@ The available flags are:
 
     -pq or --parser_quiet: default true
 
-        Supresses Parser output, i.e. the AST
+        Supresses Parser output, i.e. the regenerated lua file
 
     -ex or --eval_expression:default false
+
         Lexes, Parses and Evaluates a single expression.
+
+    -gq or --generator_quiet: default true
+
+        Supresses Generator output, i.e. the bytecode
 
 ]]
 function handle_flags(start)
@@ -2615,6 +2431,7 @@ function handle_flags(start)
     create_flag("parser_error_msgs","pe")
     create_flag("lexer_quiet","lq")
     create_flag("parser_quiet","pq")
+    create_flag("generator_quiet","gq")
     create_flag("eval_expression","ex")
 
     for i=start,#arg do
