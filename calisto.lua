@@ -2225,6 +2225,7 @@ Generator.gen_expr = function(node,env)
         Generator.new("NEWTABLE",#node.keyvalues)
     elseif node.tag == "TableIndexExpr" then
         -- TODO
+        Generator.new("INVALID")
     elseif node.tag == "BinExpr" then
         Generator.gen_expr(node.e1,env)
         Generator.gen_expr(node.e2,env)
@@ -2315,7 +2316,7 @@ Generator.gen_stmt = function(node,env)
                 Generator.new("SETLOCAL",idx)
                 return
             end
-            local idx = globalenv_push(node.target.name)
+            idx = globalenv_push(node.target.name)
             Generator.new("SETGLOBAL",idx)
         elseif node.target.tag == "TableIndexExpr" then
             Generator.gen_expr(node.target,env)
