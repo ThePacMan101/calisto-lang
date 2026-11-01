@@ -9,7 +9,6 @@
 ████████▀    ███    █▀  █████▄▄██ █▀    ▄████████▀     ▄████▀    ▀██████▀
                         ▀
 ]================================================================================]
-
 compiler_config = {
     lexer_error_msgs = true,
     parser_error_msgs = true,
@@ -1965,8 +1964,17 @@ f32_bits = function(x)
     return sign + e*0x800000 + m
 end
 
+get_default_globals = function()
+    return {
+        "print",
+        "arg",
+        "io",
+        "math"
+    }
+end
+
 Generator.init = function()
-    Generator.globalenv = {} -- : {string}
+    Generator.globalenv = get_default_globals() -- : {string}
     Generator.consts = {} -- : {string}
     Generator.opcodes = {} -- : {integer}
     Generator.get_instruction = {} -- : (string -> integer)
@@ -2001,6 +2009,10 @@ Generator.init = function()
     -- Gets an integer n as an argument, POPs 2*n values from the
     -- stack, each pair becomes, in order, a key and a value in the
     -- produced table, then pushes the table onto the stack
+    Generator.get_instruction.TRUE          = 0x05<<32
+    -- Pushes true onto the stack
+    Generator.get_instruction.FALSE         = 0x06<<32
+    -- Pushes false onto the stack
 
     -- Binary Operators
     -- Each instruction pops two numbers n2 and n1 from the stack
@@ -2194,13 +2206,13 @@ Generator.gen_expr = function(node,env)
                 local higher_bits = node.number >> 32
                 local lower_bits  = node.number & 0xFFFFFFFF
                 -- generate: ((high << 32) + low)
-                Generator.new("INTEGER",higher_bits)
-                Generator.new("INTEGER",32)
+                Generator.new("INT",higher_bits)
+                Generator.new("INT",32)
                 Generator.new("LSHFT")
-                Generator.new("INTEGER",lower_bits)
+                Generator.new("INT",lower_bits)
                 Generator.new("ADD")
             else
-                Generator.new("INTEGER",node.number)
+                Generator.new("INT",node.number)
             end
         else
             Generator.error("Couldn't Generate instruction for number "
@@ -2359,14 +2371,250 @@ Generator.gen_stmt = function(node,env)
     elseif node.tag == "ForStmt" then
         -- TODO
         Generator.new("INVALID")
-    elseif node.tag == "BlockStmt" then
-        -- TODO
-        Generator.new("INVALID")
-    elseif node.tag == "Chunk" then
-        -- TODO
-        Generator.new("INVALID")
+    elseif node.tag == "BlockStmt" or node.tag == "Chunk" then
     else
         Generator.error("Unknown AST node in statement: "..node.tag)
+    end
+end
+
+Generator.print_human_readable = function()
+    print("Calisto Bytecode File\n")
+    print("\n.Consts")
+    for i=1,#Generator.consts do
+        print(string.format("%08x",i-1)..":\t[["..
+        escape_string(Generator.consts[i]).."]]")
+    end
+    print("\n.Globals")
+    for i=1,#Generator.globalenv do
+        print(string.format("%08x",i-1)..":\t"..Generator.globalenv[i])
+    end
+    print("\n.Instructions")
+    for i=1,#Generator.opcodes do
+        io.write(string.format("%08x",i-1)..":\t")
+        if     (Generator.opcodes[i]&0xFF<<32) == 0x00<<32 then
+            print(string.format("%-16s","INVALID")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0x01<<32 then
+            print(string.format("%-16s","INT")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0x02<<32 then
+            print(string.format("%-16s","FLOAT")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0x03<<32 then
+            print(string.format("%-16s","STRING")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0x04<<32 then
+            print(string.format("%-16s","NEWTABLE")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0x05<<32 then
+            print(string.format("%-16s","TRUE")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0x06<<32 then
+            print(string.format("%-16s","FALSE")..
+            string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA0<<32 then
+            print(string.format("%-16s","ADD")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA1<<32 then
+            print(string.format("%-16s","SUB")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA2<<32 then
+            print(string.format("%-16s","MUL")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA3<<32 then
+            print(string.format("%-16s","DIV")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA4<<32 then
+            print(string.format("%-16s","DIVINT")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA5<<32 then
+            print(string.format("%-16s","POW")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA6<<32 then
+            print(string.format("%-16s","MOD")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA7<<32 then
+            print(string.format("%-16s","BAND")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA8<<32 then
+            print(string.format("%-16s","XOR")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA9<<32 then
+            print(string.format("%-16s","BOR")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xAA<<32 then
+            print(string.format("%-16s","RSHIFT")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xAB<<32 then
+            print(string.format("%-16s","LSHIFT")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xAC<<32 then
+            print(string.format("%-16s","CAT")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xAD<<32 then
+            print(string.format("%-16s","LT")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xAE<<32 then
+            print(string.format("%-16s","LEQ")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xAF<<32 then
+            print(string.format("%-16s","GT")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB0<<32 then
+            print(string.format("%-16s","GEQ")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB1<<32 then
+            print(string.format("%-16s","EQ")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB2<<32 then
+            print(string.format("%-16s","NEQ")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB3<<32 then
+            print(string.format("%-16s","LAND")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB4<<32 then
+            print(string.format("%-16s","LOR")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB5<<32 then
+            print(string.format("%-16s","NEG")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB6<<32 then
+            print(string.format("%-16s","LNOT")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB7<<32 then
+            print(string.format("%-16s","SIZE")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB8<<32 then
+            print(string.format("%-16s","BNOT")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xC0<<32 then
+            print(string.format("%-16s","GETLOCAL")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xC1<<32 then
+            print(string.format("%-16s","SETLOCAL")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xC2<<32 then
+            print(string.format("%-16s","GETGLOBAL")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xC3<<32 then
+            print(string.format("%-16s","SETGLOBAL")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+
+        elseif (Generator.opcodes[i]&0xFF<<32) == 0xC4<<32 then
+            print(string.format("%-16s","SETTABLE")..
+                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
+            )
+        else
+            print(string.format("%010x",Generator.opcodes[i]))
+        end
+
+    end
+end
+
+Generator.print_bytecode = function(file_name)
+    local f = io.open(file_name)
+    -- Singnature
+    f:write(string.pack("=I[8]",0xCA11570))
+    -- List of Constants
+    -- Starts with the number of constants, then
+    -- the size of the constant followed by the constant
+    -- for each constant
+    f:write(string.pack("=I[8]",#Generator.consts))
+    for i=1,#Generator.consts do
+        f:write(
+            string.pack("=s["..#Generator.consts[i].."]",
+            Generator.consts[i])
+        )
+    end
+
+    -- TODO: Figure out the correct way to do globals
+    -- for now, the same approach as in .Consts will do:
+    f:write(string.pack("=I[8]",#Generator.globalenv))
+    for i=1,#Generator.globalenv do
+        f:write(
+            string.pack("=s["..#Generator.globalenv[i].."]",
+            Generator.consts[i])
+        )
+    end
+
+    f:write(string.pack("=I[8]",#Generator.opcodes))
+    for i=1,#Generator.opcodes do
+        -- writes 5 bytes of an integer i.e. 1 opcode
+        -- IIII IIII AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA
+        -- I : Instruction
+        -- A : Argument
+        f:write(string.pack("=I[5]",Generator.opcodes[i]))
     end
 end
 
@@ -2441,10 +2689,11 @@ function handle_flags(start)
             handle()
         else
             print("Unavailable flag: "..arg[i])
+            print("Usage: lua compiler.lua [ file_name {flags} ]")
             print("Try using -h")
+            os.exit()
         end
     end
-
 end
 function main()
     local file_name
@@ -2481,7 +2730,7 @@ function main()
         -- If I Should Lexer output, lex everything
         -- once. Then reinitialize the lexer
         local tok
-        print("\n\n--=============================\n\n")
+        print("\n--[====[\n")
         while true do
             tok = Lexer.get_token()
 
@@ -2490,9 +2739,8 @@ function main()
             if tok and tok.tag == "EOF" then
                 break
             end
-
         end
-        print("\n--=============================\n")
+        print("\n--]====]\n")
         Lexer.init(file_name)
     end
     Parser.init()
@@ -2509,9 +2757,17 @@ function main()
     end
 
     if not compiler_config.parser_quiet then
-        print("\n\n--=============================\n\n")
+        io.write("\n")
         AST.print(ast)
-        print("\n\n--=============================\n\n")
+    end
+
+    Generator.init()
+    Generator.gen_stmt(ast)
+
+    if not compiler_config.generator_quiet then
+        io.write("\n--[====[\n")
+        Generator.print_human_readable()
+        io.write("\n--]====]\n")
     end
 end
 
