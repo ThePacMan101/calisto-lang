@@ -2292,7 +2292,7 @@ Generator.gen_expr = function(node,env)
         if math.type(node.number) == "float" then
             Generator.new("FLOAT",node.number)
         elseif math.type(node.number) == "integer" then
-            if node.number > 0xFFFFFFFF do
+            if node.number > 0xFFFFFFFF then
                 local higher_bits = node.number >> 32
                 local lower_bits  = node.number & 0xFFFFFFFF
                 -- generate: ((high << 32) + low)
@@ -2386,7 +2386,7 @@ Generator.gen_expr = function(node,env)
     elseif node.tag == "LambdaExpr" then
         -- TODO
     elseif node.tag == "FuncCallExpr" then
-<65;125;21M        -- TODO
+        -- TODO
     else
         Generator.error("Unkown AST node in expression: "..node.tag)
     end
