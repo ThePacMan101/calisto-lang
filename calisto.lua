@@ -988,6 +988,7 @@ Parser.init = function()
     Parser.next_line = Lexer.start_line
     Parser.next_col = Lexer.start_col
     Parser.next_tok = Lexer.get_token() or Lexer.Token("Error")
+    Parser.loop_count = 0
 end
 
 Parser.nicefy_expected = function(tag)
@@ -1530,6 +1531,9 @@ end
 Parser.stmt = function()
     if     Parser.peek("break") then
         Parser.advance()
+        if Parser.loop_count == 0 then
+            return Parser.error("Caught a break statement outside of a loop")
+        end
         return AST.BreakStmt()
     elseif Parser.peek("do") then
         Parser.advance() -- Skip "do"
@@ -1540,7 +1544,9 @@ Parser.stmt = function()
         Parser.advance() -- Skip "while"
         local condition = Parser.expr()
         Parser.match("do")
+        Parser.loop_count = Parser.loop_count+1
         local body = Parser.block()
+        Parser.loop_count = Parser.loop_count-1
         Parser.match("end")
         return AST.WhileStmt(condition,body)
     elseif Parser.peek("if") then
@@ -1560,7 +1566,9 @@ Parser.stmt = function()
                 inc = Parser.expr()
             end
             Parser.match("do")
+            Parser.loop_count = Parser.loop_count + 1
             local block = Parser.block()
+            Parser.loop_count = Parser.loop_count - 1
             Parser.match("end")
 
             return AST.ForStmt(idx_name,fst,lst,inc,block)
@@ -1620,7 +1628,7 @@ Parser.stmt = function()
 
             local local_foo_stmt = AST.LocalStmt(
             identifier.name, AST.NilExpr(),
-            new_remainder)
+            AST.BlockStmt(new_remainder))
 
             return local_foo_stmt
         elseif Parser.peek("NAME") then
@@ -1908,68 +1916,15 @@ end
 
 Generator = {}
 
-f32_bits = function(x)
-    -- float32 representation:
-    -- seee eeee emmm mmmm mmmm mmmm mmmm mmmm
-    -- s: sign
-    -- e: exponent
-    -- m: mantissa
-    if x ~= x then
-        return 0x7FC00000 -- NaN
-        -- 0111 1111 1100 0000 0000 0000 0000 0000
-    end
-    local sign = 0
-    if x < 0 then
-        sign = 0x80000000
-        -- 1000 0000 0000 0000 0000 0000 0000 0000
-        x = -x
-    end
-    if x == 0 then
-        return sign
-    end
-    if x == math.huge then
-        return sign + 0x7F800000 -- +inf/-inf
-        -- 0111 1111 1000 0000 0000 0000 0000 0000
-    end
-    local e = 0x7F
-    -- exponent for sci. notation in float representation
-    -- -0x7F means exponent 0
-    -- 0111 1111
-    while x >= 2 do
-        x = x / 2
-        e = e + 1
-    end
-    while x < 1 and e > 1 do
-        x = x * 2
-        e = e - 1
-    end
-
-    local m
-    if x < 1 then
-        -- too small for normal range (< 2^-126)
-        -- remove implicit leading 1. exponent field is zero
-        e = 0
-        m = x*0x800000 -- 0000 0000 1000 0000 0000 0000 0000 0000
-    else
-        m = (x-1)*0x800000
-    end
-    m = math.floor(m + 1/2)
-    if m == 0x800000 then
-        m = 0
-        e = e + 1
-    end
-    if e >= 0xFF then -- exponent too big makes the number infinity
-        return sign + 0x7F800000 -- +inf/-inf
-    end
-    return sign + e*0x800000 + m
-end
-
 get_default_globals = function()
     return {
         "print",
         "arg",
         "io",
-        "math"
+        "math",
+        "string",
+        "type",
+        "os",
     }
 end
 
@@ -1977,42 +1932,29 @@ Generator.init = function()
     Generator.globalenv = get_default_globals() -- : {string}
     Generator.consts = {} -- : {string}
     Generator.opcodes = {} -- : {integer}
-    Generator.get_instruction = {} -- : (string -> integer)
+    Generator.forloop_count = 0
 
-    -- There are 255 possible opcodes, each is
-    -- represented by a 5 byte integer.
-
-    -- The leftmost byte is for the instruction.
-    -- While the rightmost 4 bytes are for
-    -- command options, like stack positions or plain
-    -- integers or floats.
-
-    -- This means our floats are only 4 bytes or precision.
-    -- This matches standard C ints and floats, but
-    -- differs from usual Lua.
-
-    -- Invalid Instruction
-    Generator.get_instruction.INVALID       = 0x00<<32
+    -- INVALID
     -- If the compiler generates this, there's a bug!
 
     -- Constants
-    Generator.get_instruction.INT           = 0x01<<32
-    -- Gets the number as an int32 as its
-    -- argument and pushes the number onto the stack
-    Generator.get_instruction.FLOAT         = 0x02<<32
-    -- Gets the number as an float32 as its
-    -- argument and pushes the number onto the stack
-    Generator.get_instruction.STRING        = 0x03<<32
-    -- Gets a reference (int) to the constant table as
-    -- its argument and pushes the string onto the stack
-    Generator.get_instruction.NEWTABLE      = 0x04<<32
-    -- Gets an integer n as an argument, POPs 2*n values from the
-    -- stack, each pair becomes, in order, a key and a value in the
-    -- produced table, then pushes the table onto the stack
-    Generator.get_instruction.TRUE          = 0x05<<32
-    -- Pushes true onto the stack
-    Generator.get_instruction.FALSE         = 0x06<<32
-    -- Pushes false onto the stack
+    -- INT
+    -- 		Gets the number as an int32 as its
+    -- 		argument and pushes the number onto the stack
+    -- FLOAT
+    -- 		Gets the number as an float32 as its
+    -- 		argument and pushes the number onto the stack
+    -- STRING
+    -- 		Gets a reference (int) to the constant table as
+    -- 		its argument and pushes the string onto the stack
+    -- NEWTABLE
+    -- 		Gets an integer n as an argument, POPs 2*n values from the
+    -- 		stack, each pair becomes, in order, a key and a value in the
+    -- 		produced table, then pushes the table onto the stack
+    -- TRUE
+    -- 		Pushes true onto the stack
+    -- FALSE
+    -- 		Pushes false onto the stack
 
     -- Binary Operators
     -- Each instruction pops two numbers n2 and n1 from the stack
@@ -2021,27 +1963,26 @@ Generator.init = function()
     -- INT 10       | [15]
     -- INT 20       | [15,20]
     -- SUB          | [-5]
-    Generator.get_instruction.ADD           = 0xA0<<32 -- +
-    Generator.get_instruction.SUB           = 0xA1<<32 -- -
-    Generator.get_instruction.MUL           = 0xA2<<32 -- *
-    Generator.get_instruction.DIV           = 0xA3<<32 -- /
-    Generator.get_instruction.DIVINT        = 0xA4<<32 -- //
-    Generator.get_instruction.POW           = 0xA5<<32 -- ^
-    Generator.get_instruction.MOD           = 0xA6<<32 -- %
-    Generator.get_instruction.BAND          = 0xA7<<32 -- &
-    Generator.get_instruction.XOR           = 0xA8<<32 -- ~
-    Generator.get_instruction.BOR           = 0xA9<<32 -- |
-    Generator.get_instruction.RSHIFT        = 0xAA<<32 -- >>
-    Generator.get_instruction.LSHIFT        = 0xAB<<32 -- <<
-    Generator.get_instruction.CAT           = 0xAC<<32 -- ..
-    Generator.get_instruction.LT            = 0xAD<<32 -- <
-    Generator.get_instruction.LEQ           = 0xAE<<32 -- <=
-    Generator.get_instruction.GT            = 0xAF<<32 -- >
-    Generator.get_instruction.GEQ           = 0xB0<<32 -- >=
-    Generator.get_instruction.EQ            = 0xB1<<32 -- ==
-    Generator.get_instruction.NEQ           = 0xB2<<32 -- ~=
-    Generator.get_instruction.LAND          = 0xB3<<32 -- and
-    Generator.get_instruction.LOR           = 0xB4<<32 -- or
+
+    -- ADD      +
+    -- SUB      -
+    -- MUL      *
+    -- DIV      /
+    -- DIVINT   //
+    -- POW      ^
+    -- MOD      %
+    -- BAND     &
+    -- XOR      ~
+    -- BOR      |
+    -- RSHIFT   >>
+    -- LSHIFT   <<
+    -- CAT      ..
+    -- LT       <
+    -- LEQ      <=
+    -- GT       >
+    -- GEQ      >=
+    -- EQ       ==
+    -- NEQ      ~=
 
     -- Unary Operators
     -- Each operator pops a number from the stack and pushes
@@ -2050,60 +1991,84 @@ Generator.init = function()
     -- INT 10       | [10]
     -- NEG          | [-10]
     -- LNOT         | [false]
-    Generator.get_instruction.NEG           = 0xB5<<32 -- -
-    Generator.get_instruction.LNOT          = 0xB6<<32 -- not
-    Generator.get_instruction.SIZE          = 0xB7<<32 -- #
-    Generator.get_instruction.BNOT          = 0xB8<<32 -- ~
 
-    -- Statement Operators
-    Generator.get_instruction.GETLOCAL      = 0xC0<<32
-    -- Gets a stack pointer (int) as an argument, pushes onto
-    -- the stack the value at that was at the pointed position
-    Generator.get_instruction.SETLOCAL      = 0xC1<<32
-    -- Gets a stack pointer (int) as an argument, pops a value
-    -- from the stack and sets the value on the stack in the
-    -- pointed position
-    -- local x = 10
-    -- x = x + 20
-    -- INT 10       | [10]
-    -- GETLOCAL 1   | [10,10]
-    -- INT 20       | [10,10,20]
-    -- ADD          | [10,30]
-    -- SETLOCAL 1   | [30]
-    Generator.get_instruction.GETGLOBAL     = 0xC2<<32
-    -- Gets a stack pointer (int) as an argument, pushes onto
-    -- the stack the value at that was at the pointed position
-    Generator.get_instruction.SETGLOBAL     = 0xC3<<32
-    -- Gets a stack pointer (int) as an argument, pops a value
-    -- from the stack and sets the value on the stack in the
-    -- pointed position?
-    -- x = 10
-    -- x = x + 20
-    -- INT 10       | [10]
-    -- SETGLOBAL 1  | [] -- x is set to 10
-    -- GETGLOBAL 1  | [10]
-    -- INT 20       | [10,20]
-    -- ADD          | [30]
-    -- SETGLOBAL 1  | [] -- x is set to 30
-    Generator.get_instruction.SETTABLE      = 0xC4<<32
-    -- Pops a value and a table from the stack and sets
-    -- the table field to the given value
-    -- tab.x = 10
-    -- INT 10               | [tab{},10]
-    -- GETLOCAL 1 -- tab    | [tab{},10,tab{}]
-    -- STRING 1   -- "x"    | [tab{},10,tab{},"x"]
-    -- SETTABLE             | [tab{x=10}]
-    -- Generator.get_instruction.CALL          = 0xC5<<32
-    -- -- Gets an integer n as an argument. Pops a function
-    -- -- from the stack, then pops n arguments from the stack.
-    -- -- Calls the function with those arguments in order
-    -- -- and pushes the return value onto the stack
-    -- -- print(1,2,3)
-    -- -- INT 1        | [1]
-    -- -- INT 2        | [1,2]
-    -- -- INT 3        | [1,2,3]
-    -- -- GETGLOBAL 1  | [1,2,3,print]
-    -- -- CALL 3       | [retval]
+    -- NEG   -
+    -- LNOT  not
+    -- SIZE  #
+    -- BNOT  ~
+
+    -- Other Operators
+
+    -- DUP
+    --      Pushes the value on top of the stack onto the stack again
+    -- POP
+    --      Removes the value on top of the stack
+    -- JMP n
+    --      Jumps n lines foward or backwards if negative. JMP 0 is
+    --      an infinite loop command.
+    -- JMPTRUE n
+    --      Pops the top of the stack, if the value is truthy, jump
+    --      n lines foward/backwards.
+    -- JMPFALSE n
+    --      Pops the top of the stack, if the alue is falsy, jump
+    --      n lines foward/backwards.
+    -- GETLOCAL
+    -- 		Gets a stack pointer (int) as an argument, pushes onto
+    -- 		the stack the value at that was at the pointed position
+    -- SETLOCAL
+    -- 		Gets a stack pointer (int) as an argument, pops a value
+    -- 		from the stack and sets the value on the stack in the
+    -- 		pointed position
+    -- 		local x = 10
+    -- 		x = x + 20
+    -- 		INT 10       | [10]
+    -- 		GETLOCAL 1   | [10,10]
+    -- 		INT 20       | [10,10,20]
+    -- 		ADD          | [10,30]
+    -- 		SETLOCAL 1   | [30]
+    -- GETGLOBAL
+    -- 		Gets a stack pointer (int) as an argument, pushes onto
+    -- 		the stack the value at that was at the pointed position
+    -- SETGLOBAL
+    -- 		Gets a stack pointer (int) as an argument, pops a value
+    -- 		from the stack and sets the value on the stack in the
+    -- 		pointed position?
+    -- 		x = 10
+    -- 		x = x + 20
+    -- 		INT 10       | [10]
+    -- 		SETGLOBAL 1  | [] -- x is set to 10
+    -- 		GETGLOBAL 1  | [10]
+    -- 		INT 20       | [10,20]
+    -- 		ADD          | [30]
+    -- 		SETGLOBAL 1  | [] -- x is set to 30
+    -- SETTABLE
+    -- 		Pops a value and a table and a index from the
+    --      stack and sets the table at the index to the given value
+    -- 		tab["x"] = 10
+    -- 		INT 10               | [tab{},10]
+    -- 		GETLOCAL 1 -- tab    | [tab{},10,tab{}]
+    -- 		STRING 1   -- "x"    | [tab{},10,tab{},"x"]
+    -- 		SETTABLE             | [tab{x=10}]
+    -- GETTABLE
+    --      Pops a table and a index from the stack and pushes the value
+    --      of the table at that index to the stack.
+    --      local n = tab.x.y
+    --      GETLOCAL 1 -- tab           | [tab{},tab{}]
+    --      STRING 1   -- "x"           | [tab{},tab{},"x"]
+    --      GETTABLE                    | [tab{},tab.x{}]
+    --      STRING 2   -- "y"           | [tab{},tab.x{},"y"]
+    --      GETTABLE   -- n is tab.x.y  | [tab{},tab.x.y]
+    -- CALL
+    -- 		Gets an integer n as an argument. Pops a function
+    -- 		from the stack, then pops n arguments from the stack.
+    -- 		Calls the function with those arguments in order
+    -- 		and pushes the return value onto the stack
+    -- 		print(1,2,3)
+    -- 		INT 1        | [1]
+    -- 		INT 2        | [1,2]
+    -- 		INT 3        | [1,2,3]
+    -- 		GETGLOBAL 1  | [1,2,3,print]
+    -- 		CALL 3       | [retval]
 
     -- [...]
 end
@@ -2114,36 +2079,11 @@ Generator.error = function(err_msg)
 end
 Generator.new = function(instruction_name,opt)
     -- instruction_name : string
-    -- opt : integer , 0 <= opt <= 0xFF
-    opt = opt or 0
-
-    if opt < 0 or opt > 0xFFFFFFFF then
-        Generator.error("Tried generating invalid option "..
-        opt.." for instruction "..instruction_name)
-    end
-
-    local opcode = opt | (Generator.get_instruction[instruction_name] or
-    Generator.error("Tried generating invalid instruction "..instruction_name))
-
-    Generator.opcodes[#Generator.opcodes+1] = opcode
+    -- opt : integer
+    local complement = (opt and (" "..opt) or (""))
+    Generator.opcodes[#Generator.opcodes+1] = instruction_name .. complement
 end
 
--- env_show = function(env)
---     local head = env
---     io.write("{")
---     while head ~= nil do
---         io.write("["..(head.val or "nil")..
---         ":"..head.idx.."]->")
---         head = head.next
---     end
---     io.write("nil}\n")
--- end
--- env_pop = function(env)
---     if env == nil then
---         return nil
---     end
---     return env.next
--- end
 env_push = function(env,entry)
     if env == nil then
         return {val=entry,idx=0,next=nil}
@@ -2160,6 +2100,7 @@ env_getidx = function(env,entry)
     end
     return nil
 end
+
 globalenv_getidx = function(entry)
     for i=1,#Generator.globalenv do
         if Generator.globalenv[i] == entry then
@@ -2168,9 +2109,19 @@ globalenv_getidx = function(entry)
     end
     return nil
 end
+
 globalenv_push = function(entry)
     Generator.globalenv[#Generator.globalenv+1] = entry
     return #Generator.globalenv-1
+end
+
+Generator.fillbreaks = function(start)
+    local current = #Generator.opcodes
+    for i=start,current do
+        if Generator.opcodes[i] == "TMP_BREAK" then
+            Generator.opcodes[i] = "JMP "..(current+1 - i)
+        end
+    end
 end
 
 Generator.gen_expr = function(node,env)
@@ -2202,18 +2153,7 @@ Generator.gen_expr = function(node,env)
         if math.type(node.number) == "float" then
             Generator.new("FLOAT",node.number)
         elseif math.type(node.number) == "integer" then
-            if node.number > 0xFFFFFFFF then
-                local higher_bits = node.number >> 32
-                local lower_bits  = node.number & 0xFFFFFFFF
-                -- generate: ((high << 32) + low)
-                Generator.new("INT",higher_bits)
-                Generator.new("INT",32)
-                Generator.new("LSHFT")
-                Generator.new("INT",lower_bits)
-                Generator.new("ADD")
-            else
-                Generator.new("INT",node.number)
-            end
+            Generator.new("INT",node.number)
         else
             Generator.error("Couldn't Generate instruction for number "
             ..node.number.." of type "..math.type(node.number))
@@ -2236,54 +2176,102 @@ Generator.gen_expr = function(node,env)
         end
         Generator.new("NEWTABLE",#node.keyvalues)
     elseif node.tag == "TableIndexExpr" then
-        -- TODO
-        Generator.new("INVALID")
+        Generator.gen_expr(node.table)
+        Generator.gen_expr(node.index)
+        Generator.new("GETTABLE")
     elseif node.tag == "BinExpr" then
         Generator.gen_expr(node.e1,env)
-        Generator.gen_expr(node.e2,env)
-
         if     node.op == "+" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("ADD")
         elseif node.op == "-" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("SUB")
         elseif node.op == "*" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("MUL")
         elseif node.op == "/" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("DIV")
         elseif node.op == "//" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("DIVINT")
         elseif node.op == "^" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("POW")
         elseif node.op == "%" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("MOD")
         elseif node.op == "&" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("BAND")
         elseif node.op == "~" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("XOR")
         elseif node.op == "|" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("BOR")
         elseif node.op == ">>" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("RSHIFT")
         elseif node.op == "<<" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("LSHIFT")
         elseif node.op == ".." then
+            Generator.gen_expr(node.e2,env)
             Generator.new("CAT")
         elseif node.op == "<" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("LT")
         elseif node.op == "<=" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("LEQ")
         elseif node.op == ">" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("GT")
         elseif node.op == ">=" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("GEQ")
         elseif node.op == "==" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("EQ")
         elseif node.op == "~=" then
+            Generator.gen_expr(node.e2,env)
             Generator.new("NEQ")
         elseif node.op == "and" then
-            Generator.new("LAND")
+            -- local res = (left and right)
+            -- if left is true true res=right, otherwise res=left
+            --             | case left=true  | case left=false
+            -- gen(left)   | [left]          | [left]
+            -- DUP         | [left,left]     | [left,left]
+            -- JMPFALSE L0 | [left]          | [left]
+            -- POP         | []              | ...
+            -- gen(right)  | [right]         | ...
+            -- L0:         | [right]         | [left]
+            Generator.new("DUP")
+            Generator.new("JMPFALSE") -- missing jump target
+            local JMP_index  = #Generator.opcodes
+            Generator.new("POP")
+            Generator.gen_expr(node.e2,env)
+            local JMP_target = #Generator.opcodes+1 - JMP_index
+            Generator.opcodes[JMP_index] = "JMPFALSE "..JMP_target
         elseif node.op == "or" then
-            Generator.new("LOR")
+            -- local res = (left or right)
+            -- if left is false then res=left , otherwise rest=left
+            --             | case left=true  | case left=false
+            -- gen(left)   | [left]          | [left]
+            -- DUP         | [left,left]     | [left,left]
+            -- JMPTRUE L0  | [left]          | [left]
+            -- POP         | ...             | []
+            -- gen(right)  | ...             | [right]
+            -- L0:         | [right]         | [right]
+            Generator.new("DUP")
+            Generator.new("JMPTRUE") -- missing jump target
+            local JMP_index  = #Generator.opcodes
+            Generator.new("POP")
+            Generator.gen_expr(node.e2,env)
+            local JMP_target = #Generator.opcodes+1 - JMP_index
+            Generator.opcodes[JMP_index] = "JMPTRUE "..JMP_target
         else
             Generator.error("Unkown binary operator "..(node.op or "nil"))
         end
@@ -2302,10 +2290,18 @@ Generator.gen_expr = function(node,env)
         end
     elseif node.tag == "LambdaExpr" then
         -- TODO
-        Generator.new("INVALID")
+        Generator.new("INVALID","LAMBDAEXPR_START")
+        for i=1,#node.params do
+            env = env_push(env,node.params[i])
+        end
+        Generator.gen_stmt(node.body,env)
+        Generator.new("INVALID","LAMBDAEXPR_END")
     elseif node.tag == "FuncCallExpr" then
-        -- TODO
-        Generator.new("INVALID")
+        for i=1,#node.args do
+            Generator.gen_expr(node.args[i])
+        end
+        Generator.gen_expr(node.func)
+        Generator.new("CALL",#node.args)
     else
         Generator.error("Unkown AST node in expression: "..node.tag)
     end
@@ -2318,8 +2314,12 @@ Generator.gen_stmt = function(node,env)
     end
 
     if node.tag == "FuncCallStmt" then
-        -- TODO
-        Generator.new("INVALID")
+        for i=1,#node.args do
+            Generator.gen_expr(node.args[i],env)
+        end
+        Generator.gen_expr(node.func)
+        Generator.new("CALL",#node.args)
+        Generator.new("POP") -- descarto o valor de retorno
     elseif node.tag == "AttributionStmt" then
         Generator.gen_expr(node.value,env)
         if node.target.tag == "NameExpr" then
@@ -2331,21 +2331,67 @@ Generator.gen_stmt = function(node,env)
             idx = globalenv_push(node.target.name)
             Generator.new("SETGLOBAL",idx)
         elseif node.target.tag == "TableIndexExpr" then
-            Generator.gen_expr(node.target,env)
+            Generator.gen_expr(node.target.table,env)
+            Generator.gen_expr(node.target.index,env)
             Generator.new("SETTABLE")
         end
     elseif node.tag == "BreakStmt" then
-        -- TODO
-        Generator.new("INVALID")
+        Generator.new("TMP_BREAK")
     elseif node.tag == "WhileStmt" then
-        -- TODO
-        Generator.new("INVALID")
+        -- while condition do
+        --    [block]
+        -- end
+
+        -- JMP L1
+        -- L0:
+        -- gen_stmt(block)
+        -- L1:
+        -- gen_expr(condition)
+        -- JMPTRUE L0
+        Generator.new("JMP") -- missing target
+        local JMP_index = #Generator.opcodes
+        local loop_start = #Generator.opcodes+1
+        Generator.gen_stmt(node.block,env)
+        local JMP_target = #Generator.opcodes+1 - JMP_index
+        Generator.opcodes[JMP_index] = "JMP "..JMP_target
+        Generator.gen_expr(node.condition,env)
+        Generator.new("JMPTRUE",loop_start)
+        Generator.fillbreaks(loop_start)
     elseif node.tag == "IfStmt" then
-        -- TODO
-        Generator.new("INVALID")
+        -- if cond then
+        --    [then_block]
+        -- else -- L0
+        --    [else_block]
+        -- end  -- L1
+        -- gen_expr(cond)
+
+        -- case else_block not empty  | case else_block is empty
+        -- gen_expr(cond)             | gen_expr(cond)
+        -- JMPFALSE L0                | JMPFALSE L0
+        -- gen_stmt(then_block)       | gen_stmt(then_block)
+        -- JMP L1                     | L0:
+        -- L0:                        |
+        -- gen_stmt(else_block)       |
+        -- L1:                        |
+        Generator.gen_expr(node.condition,env)
+        Generator.new("JMPFALSE") -- missing jump target
+        local JMP_index  = #Generator.opcodes
+        Generator.gen_stmt(node.then_branch,env)
+        if #node.else_branch > 0 then
+            Generator.new("JMP") -- missing jump target
+            local JMP2_index = #Generator.opcodes
+            local JMP_target = #Generator.opcodes+1 - JMP_index
+            Generator.opcodes[JMP_index] = "JMPFALSE "..JMP_target
+            Generator.gen_stmt(node.else_branch,env)
+            local JMP2_target = #Generator.opcodes+1 - JMP2_index
+            Generator.opcodes[JMP2_index] = "JMP "..JMP2_target
+        else
+            local JMP_target = #Generator.opcodes+1 - JMP_index
+            Generator.opcodes[JMP_index] = "JMPFALSE "..JMP_target
+        end
     elseif node.tag == "LocalStmt" then
         Generator.gen_expr(node.value,env)
-        Generator.gen_stmt(remainder,env_push(env,node.name))
+        Generator.gen_stmt(node.remainder,env_push(env,node.name))
         -- local x = 10
         -- do
         --    local x = x + 10
@@ -2367,254 +2413,111 @@ Generator.gen_stmt = function(node,env)
 
     elseif node.tag == "ReturnStmt" then
         -- TODO
-        Generator.new("INVALID")
+        Generator.new("INVALID","RETURNSTATEMENT")
     elseif node.tag == "ForStmt" then
-        -- TODO
-        Generator.new("INVALID")
+        -- for i=fst,lst,inc do
+        --    [block]
+        -- end
+
+        -- gen_expr(fst)                    | [i]
+            -- local var "i" added          |
+            -- to env as an accessible name |
+        -- gen_expr(lst)                    | [i , 0lst]
+            -- local var "_lst" added to    |
+            -- env but inaccessible and     |
+            -- "_" is a number that changes |
+            -- for the ammount of nested    |
+            -- forloops                     |
+        -- gen_expr(inc)                    | [i , 0lst , 0inc]
+            -- local var "_inc" added to    |
+            -- env but inaccessible and     |
+            -- "_" is a number that changes |
+            -- for the ammount of nested    |
+            -- forloops                     |
+        -- JMP L0                           |
+        -- L1:                              |
+        -- gen_stmt(block)                  | [i , 0lst , 0inc]
+        -- GETLOCAL "i"                     | [i , 0lst , 0inc , i]
+        -- GETLOCAL "0inc"                  | [i , 0lst , 0inc , i , 0inc]
+        -- ADD                              | [i , 0lst , 0inc , i+inc]
+        -- SETLOCAL "i"                     | [i , 0lst , 0inc] -- i is updated
+        -- L0:                              |
+        -- GETLOCAL "i"                     | [i , 0lst , 0inc , i]
+        -- GETLOCAL "0lst"                  | [i , 0lst , 0inc , i , 0lst]
+        -- LEQ                              | [i , 0lst , 0inc , i<=0lst ]
+        -- JMPTRUE L1                       | [i , 0lst , 0inc]
+        -- POP                              | [i , 0lst]
+        -- POP                              | [i]
+        -- POP                              | []
+
+        -- OBS: this only works because variable names can't start with digits
+        -- It's a bit of a hack, but ok. I need to push them to the stack btw,
+        -- otherwise this would break local declarations inside the for loop
+
+        local new_env
+        Generator.gen_expr(node.fst,env)
+        new_env = env_push(env,node.idx)
+        local idx_idx = env_getidx(new_env,node.idx)
+
+        Generator.gen_expr(node.lst,env)
+        local lst_var_name = Generator.forloop_count .. "lst"
+        new_env = env_push(new_env,lst_var_name)
+        local lst_idx = env_getidx(new_env,lst_var_name)
+
+        Generator.gen_expr(node.inc,env)
+        local inc_var_name = Generator.forloop_count .. "inc"
+        new_env = env_push(new_env,inc_var_name)
+        local inc_idx = env_getidx(new_env,inc_var_name)
+
+        Generator.new("JMP") -- missing jump target
+        local JMP_index = #Generator.opcodes
+        local loop_start = #Generator.opcodes+1
+        Generator.forloop_count = Generator.forloop_count + 1
+        Generator.gen_stmt(node.block,new_env)
+        Generator.forloop_count = Generator.forloop_count - 1
+        Generator.new("GETLOCAL",idx_idx)
+        Generator.new("GETLOCAL",inc_idx)
+        Generator.new("ADD")
+        Generator.new("SETLOCAL",idx_idx)
+
+        local JMP_target = #Generator.opcodes+1 - JMP_index
+        Generator.opcodes[JMP_index] = "JMP "..JMP_target
+
+        Generator.new("GETLOCAL",idx_idx)
+        Generator.new("GETLOCAL",lst_idx)
+        Generator.new("LEQ")
+        Generator.new("JMPTRUE",loop_start - (#Generator.opcodes+1))
+        Generator.new("POP")
+        Generator.new("POP")
+        Generator.new("POP")
+
     elseif node.tag == "BlockStmt" or node.tag == "Chunk" then
+        for i=1,#node do
+            Generator.gen_stmt(node[i],env)
+        end
     else
         Generator.error("Unknown AST node in statement: "..node.tag)
     end
 end
 
-Generator.print_human_readable = function()
+Generator.print = function()
+
     print("Calisto Bytecode File\n")
+
     print("\n.Consts")
     for i=1,#Generator.consts do
         print(string.format("%08x",i-1)..":\t[["..
         escape_string(Generator.consts[i]).."]]")
     end
+
     print("\n.Globals")
     for i=1,#Generator.globalenv do
         print(string.format("%08x",i-1)..":\t"..Generator.globalenv[i])
     end
+
     print("\n.Instructions")
     for i=1,#Generator.opcodes do
-        io.write(string.format("%08x",i-1)..":\t")
-        if     (Generator.opcodes[i]&0xFF<<32) == 0x00<<32 then
-            print(string.format("%-16s","INVALID")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0x01<<32 then
-            print(string.format("%-16s","INT")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0x02<<32 then
-            print(string.format("%-16s","FLOAT")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0x03<<32 then
-            print(string.format("%-16s","STRING")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0x04<<32 then
-            print(string.format("%-16s","NEWTABLE")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0x05<<32 then
-            print(string.format("%-16s","TRUE")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0x06<<32 then
-            print(string.format("%-16s","FALSE")..
-            string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA0<<32 then
-            print(string.format("%-16s","ADD")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA1<<32 then
-            print(string.format("%-16s","SUB")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA2<<32 then
-            print(string.format("%-16s","MUL")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA3<<32 then
-            print(string.format("%-16s","DIV")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA4<<32 then
-            print(string.format("%-16s","DIVINT")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA5<<32 then
-            print(string.format("%-16s","POW")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA6<<32 then
-            print(string.format("%-16s","MOD")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA7<<32 then
-            print(string.format("%-16s","BAND")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA8<<32 then
-            print(string.format("%-16s","XOR")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xA9<<32 then
-            print(string.format("%-16s","BOR")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xAA<<32 then
-            print(string.format("%-16s","RSHIFT")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xAB<<32 then
-            print(string.format("%-16s","LSHIFT")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xAC<<32 then
-            print(string.format("%-16s","CAT")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xAD<<32 then
-            print(string.format("%-16s","LT")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xAE<<32 then
-            print(string.format("%-16s","LEQ")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xAF<<32 then
-            print(string.format("%-16s","GT")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB0<<32 then
-            print(string.format("%-16s","GEQ")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB1<<32 then
-            print(string.format("%-16s","EQ")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB2<<32 then
-            print(string.format("%-16s","NEQ")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB3<<32 then
-            print(string.format("%-16s","LAND")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB4<<32 then
-            print(string.format("%-16s","LOR")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB5<<32 then
-            print(string.format("%-16s","NEG")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB6<<32 then
-            print(string.format("%-16s","LNOT")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB7<<32 then
-            print(string.format("%-16s","SIZE")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xB8<<32 then
-            print(string.format("%-16s","BNOT")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xC0<<32 then
-            print(string.format("%-16s","GETLOCAL")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xC1<<32 then
-            print(string.format("%-16s","SETLOCAL")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xC2<<32 then
-            print(string.format("%-16s","GETGLOBAL")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xC3<<32 then
-            print(string.format("%-16s","SETGLOBAL")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-
-        elseif (Generator.opcodes[i]&0xFF<<32) == 0xC4<<32 then
-            print(string.format("%-16s","SETTABLE")..
-                string.format("%08x",Generator.opcodes[i]&0xFFFFFFFF)
-            )
-        else
-            print(string.format("%010x",Generator.opcodes[i]))
-        end
-
-    end
-end
-
-Generator.print_bytecode = function(file_name)
-    local f = io.open(file_name)
-    -- Singnature
-    f:write(string.pack("=I[8]",0xCA11570))
-    -- List of Constants
-    -- Starts with the number of constants, then
-    -- the size of the constant followed by the constant
-    -- for each constant
-    f:write(string.pack("=I[8]",#Generator.consts))
-    for i=1,#Generator.consts do
-        f:write(
-            string.pack("=s["..#Generator.consts[i].."]",
-            Generator.consts[i])
-        )
-    end
-
-    -- TODO: Figure out the correct way to do globals
-    -- for now, the same approach as in .Consts will do:
-    f:write(string.pack("=I[8]",#Generator.globalenv))
-    for i=1,#Generator.globalenv do
-        f:write(
-            string.pack("=s["..#Generator.globalenv[i].."]",
-            Generator.consts[i])
-        )
-    end
-
-    f:write(string.pack("=I[8]",#Generator.opcodes))
-    for i=1,#Generator.opcodes do
-        -- writes 5 bytes of an integer i.e. 1 opcode
-        -- IIII IIII AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA
-        -- I : Instruction
-        -- A : Argument
-        f:write(string.pack("=I[5]",Generator.opcodes[i]))
+        io.write(string.format("%08x",i-1)..":\t"..Generator.opcodes[i].."\n")
     end
 end
 
@@ -2730,7 +2633,7 @@ function main()
         -- If I Should Lexer output, lex everything
         -- once. Then reinitialize the lexer
         local tok
-        print("\n--[====[\n")
+        print("\n--[==".."==[\n")
         while true do
             tok = Lexer.get_token()
 
@@ -2740,7 +2643,7 @@ function main()
                 break
             end
         end
-        print("\n--]====]\n")
+        print("\n--]==".."==]\n")
         Lexer.init(file_name)
     end
     Parser.init()
@@ -2765,9 +2668,9 @@ function main()
     Generator.gen_stmt(ast)
 
     if not compiler_config.generator_quiet then
-        io.write("\n--[====[\n")
-        Generator.print_human_readable()
-        io.write("\n--]====]\n")
+        io.write("\n--[==".."==[\n")
+        Generator.print()
+        io.write("\n--]==".."==]\n")
     end
 end
 
