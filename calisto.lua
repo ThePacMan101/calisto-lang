@@ -761,6 +761,12 @@ escape_string = function(str)
             new_str[i] = "\\t"
         elseif char == "\v" then
             new_str[i] = "\\v"
+        elseif char == "\b" then
+            new_str[i] = "\\b"
+        elseif char == "\a" then
+            new_str[i] = "\\a"
+        elseif char == "\f" then
+            new_str[i] = "\\f"
         elseif char == "\'" then
             new_str[i] = "\\\'"
         elseif char == "\"" then
