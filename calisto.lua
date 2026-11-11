@@ -1494,7 +1494,10 @@ Parser.funcbody = function()
         end
     end
     Parser.match(")")
+    local old_loop_count = Parser.loop_count
+    Parser.loop_count = 0 
     local body = Parser.block()
+    Parser.loop_count = old_loop_count
     Parser.match("end")
     return AST.LambdaExpr(params,body)
 end
@@ -1922,24 +1925,10 @@ end
 
 Generator = {}
 
-get_default_globals = function()
-    return {
-        "print",
-        "arg",
-        "io",
-        "math",
-        "string",
-        "type",
-        "os",
-    }
-end
-
 Generator.init = function()
-    Generator.globalenv = get_default_globals() -- : {string}
     Generator.consts = {} -- : {string}
     Generator.opcodes = {} -- : {integer}
     Generator.forloop_count = 0
-
     -- INVALID
     -- If the compiler generates this, there's a bug!
 
@@ -2106,19 +2095,20 @@ env_getidx = function(env,entry)
     end
     return nil
 end
-
-globalenv_getidx = function(entry)
-    for i=1,#Generator.globalenv do
-        if Generator.globalenv[i] == entry then
+consts_getidx = function(entry)
+    for i=1,#Generator.consts do
+        if Generator.consts[i] == entry then
             return i-1
         end
     end
-    return nil
 end
-
-globalenv_push = function(entry)
-    Generator.globalenv[#Generator.globalenv+1] = entry
-    return #Generator.globalenv-1
+consts_push = function(entry)
+    local idx = consts_getidx(entry)
+    if idx ~= nil then
+        return idx
+    end
+    Generator.consts[#Generator.consts+1] = entry
+    return #Generator.consts-1
 end
 
 Generator.fillbreaks = function(start)
@@ -2143,12 +2133,8 @@ Generator.gen_expr = function(node,env)
             Generator.new("GETLOCAL",idx)
             return
         end
-        idx = globalenv_getidx(node.name)
-        if idx ~= nil then
-            Generator.new("GETGLOBAL",idx)
-            return
-        end
-        Generator.new("NIL")
+        idx = consts_push(node.name)
+        Generator.new("GETGLOBAL",idx)
     elseif node.tag == "NilExpr" then
         Generator.new("NIL")
     elseif node.tag == "TrueExpr" then
@@ -2165,14 +2151,8 @@ Generator.gen_expr = function(node,env)
             ..node.number.." of type "..math.type(node.number))
         end
     elseif node.tag == "StringExpr" then
-        for i=1,#Generator.consts do
-            if Generator.consts[i] == node.str then
-                Generator.new("STRING",i-1)
-                return
-            end
-        end
-        Generator.consts[#Generator.consts+1] = node.str
-        Generator.new("STRING",#Generator.consts-1)
+        local idx = consts_push(node.str)
+        Generator.new("STRING",idx)
     elseif node.tag == "TableConsExpr" then
         for i=1,#node.keyvalues do
             local key = node.keyvalues[i].key
@@ -2334,7 +2314,7 @@ Generator.gen_stmt = function(node,env)
                 Generator.new("SETLOCAL",idx)
                 return
             end
-            idx = globalenv_push(node.target.name)
+            idx = consts_push(node.target.name)
             Generator.new("SETGLOBAL",idx)
         elseif node.target.tag == "TableIndexExpr" then
             Generator.gen_expr(node.target.table,env)
@@ -2496,6 +2476,7 @@ Generator.gen_stmt = function(node,env)
         Generator.new("POP")
         Generator.new("POP")
         Generator.new("POP")
+        Generator.fillbreaks(loop_start)
 
     elseif node.tag == "BlockStmt" or node.tag == "Chunk" then
         for i=1,#node do
@@ -2515,12 +2496,7 @@ Generator.print = function()
         print(string.format("%08x",i-1)..":\t[["..
         escape_string(Generator.consts[i]).."]]")
     end
-
-    print("\n.Globals")
-    for i=1,#Generator.globalenv do
-        print(string.format("%08x",i-1)..":\t"..Generator.globalenv[i])
-    end
-
+    
     print("\n.Instructions")
     for i=1,#Generator.opcodes do
         io.write(string.format("%08x",i-1)..":\t"..Generator.opcodes[i].."\n")

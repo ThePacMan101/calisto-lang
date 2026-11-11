@@ -130,29 +130,11 @@ int main(int argc,char* argv[]){
         const_table_add(&const_table,buff,strlen(buff)+1);
     }
 
-    fprintf(stderr,"\t.Consts\n");
-    const_table_show(&const_table);
+    // fprintf(stderr,"\t.Consts\n");
+    // const_table_show(&const_table);
 
-    fscanf(fp,".Globals\n");
-    const_table_t globals_table;
-    const_table_init(&globals_table);
+    
 
-    while(true){
-        fscanf(fp," ");
-        int c = getc(fp);
-        if(c == EOF || c == '.'){
-            ungetc(c,fp);
-            break;
-        }
-        fscanf(fp,"%*x:\t[[");
-        fscanf(fp,"%[^\n]",buff);
-        int string_size = strlen(buff);
-        buff[string_size]='\0';
-        const_table_add(&globals_table,buff,string_size+1);
-    }
-
-    fprintf(stderr,"\t.Globals\n");
-    const_table_show(&globals_table);
 
     fclose(fp);
     exit(0);
