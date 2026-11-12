@@ -14,12 +14,166 @@ if(!(x)){                        \
 }                                \
 }while(false);
 
+static int64_t double_to_bits(double f){ int64_t b; memcpy(&b, &f, sizeof b); return b; }
+static double  bits_to_double(int64_t b){ double f; memcpy(&f, &b, sizeof f); return f; }
+
+#define INSTRUCTION_LIST(X) \
+    X(INT) X(FLOAT) X(STRING) X(NIL) X(NEWTABLE) X(CMD_TRUE) X(CMD_FALSE) \
+    X(ADD) X(SUB) X(MUL) X(DIV) X(DIVINT) X(POW) X(MOD) \
+    X(BAND) X(XOR) X(BOR) X(RSHIFT) X(LSHIFT) X(CAT) X(LT) X(LEQ) \
+    X(GT) X(GEQ) X(EQ) X(NEQ) \
+    X(NEG) X(LNOT) X(SIZE) X(BNOT) \
+    X(DUP) X(POP) X(JMP) X(JMPTRUE) X(JMPFALSE) X(GETLOCAL) X(SETLOCAL) \
+    X(GETGLOBAL) X(SETGLOBAL) X(SETTABLE) X(GETTABLE) X(CALL) \
+    X(INVALID)
+
+#define GENERATE_ENUM(OP) OP,
+enum OPCODE{
+     INSTRUCTION_LIST(GENERATE_ENUM)
+};
+typedef struct _instruction_t{
+    enum OPCODE op;
+    int64_t arg;
+}instruction_t;
+
+typedef struct _instruction_list_t{
+    instruction_t *data;
+    uint32_t size;
+    uint32_t max;
+} instruction_list_t;
+
+void instruction_list_init(instruction_list_t * is){
+    CHECK(is->data == NULL,"Tried reallocating an instruction list");
+    is->max  = 128;
+    is->size = 0;
+    is->data = malloc(sizeof(instruction_t) * is->max);
+}
+
+void instruction_list_add(instruction_list_t *is, instruction_t i){
+    if(is->size == is->max){
+        is->max *= 2;
+        is->data = realloc(is->data,sizeof(instruction_t) * is->max);
+    }
+    is->data[is->size] = i;
+    is->size++;
+}
+
+bool opcode_has_arg(enum OPCODE op){
+    switch(op){
+        case NEWTABLE: case STRING: case JMP: case JMPTRUE:
+        case JMPFALSE: case GETLOCAL: case SETLOCAL:
+        case GETGLOBAL: case SETGLOBAL: case CALL:
+        case INT: case FLOAT:
+            return true;
+        default:
+            return false;
+    }
+}
+enum OPCODE get_opcode_from_str(char* str){
+    switch(str[0]){
+        case 'A': return ADD;
+        case 'B': switch(str[1]){
+            case 'A': return BAND;
+            case 'N': return BNOT;
+            case 'O': return BOR;
+        }
+        case 'C': switch(str[2]){
+            case 'L': return CALL;
+            case 'T': return CAT;
+        }
+        case 'D': switch(str[1]){
+            case 'U': return DUP;
+            case 'I': switch(str[3]){
+                case '\0': return DIV;
+                case 'I' : return DIVINT;
+            }
+        }
+        case 'E': return EQ;
+        case 'F': switch(str[1]){
+            case 'A': return CMD_FALSE;
+            case 'L': return FLOAT;
+        }
+        case 'G': switch(str[1]){
+            case 'T': return GT;
+            case 'E': switch(str[2]){
+                case 'Q': return GEQ;
+                case 'T': switch(str[3]){
+                    case 'G': return GETGLOBAL;
+                    case 'L': return GETLOCAL;
+                    case 'T': return GETTABLE;
+                }
+            }
+        }
+        case 'I': switch(str[2]){
+            case 'T': return INT;
+            case 'V': return INVALID;
+        }
+        case 'J': switch(str[3]){
+            case '\0': return JMP;
+            case 'F': return JMPFALSE;
+            case 'T': return JMPTRUE;
+        }
+        case 'L': switch(str[1]){
+            case 'E': return LEQ;
+            case 'N': return LNOT;
+            case 'S': return LSHIFT;
+            case 'T': return LT;
+        }
+        case 'M': switch(str[1]){
+            case 'O': return MOD;
+            case 'U': return MUL;
+        }
+        case 'N': switch(str[2]){
+            case 'Q': return NEQ;
+            case 'I': return NIL;
+            case 'W': return NEWTABLE;
+        }
+        case 'P': switch(str[2]){
+            case 'P': return POP;
+            case 'W': return POW;
+        }
+        case 'R': return RSHIFT;
+        case 'S': switch(str[1]){
+            case 'I': return SIZE;
+            case 'T': return STRING;
+            case 'U': return SUB;
+            case 'E': switch(str[3]){
+                case 'G': return SETGLOBAL;
+                case 'L': return SETLOCAL;
+                case 'T': return SETTABLE;
+            }
+        }
+        case 'T': return CMD_TRUE;
+        case 'X': return XOR;
+    }
+    CHECK(false,"Found an invalid OPCODE in bytecode: %s",str);
+}
+
+void instruction_list_show(instruction_list_t *is){
+    if(!is) return;
+
+    // macro magic so I don't type that much...
+    #define GENERATE_STRING(OP) #OP,
+    const char *opcode_names[] ={
+        INSTRUCTION_LIST(GENERATE_STRING)
+    };
+
+    for(uint32_t i = 0 ; i < is->size ; ++i){
+        printf("%s",opcode_names[is->data[i].op]);
+        if(is->data[i].op == FLOAT){
+            printf(" %.17g",bits_to_double(is->data[i].arg));
+        }else if(opcode_has_arg(is->data[i].op)){
+            printf(" %lld",(long long)is->data[i].arg);
+        }
+        printf("\n");
+    }
+}
 typedef struct _const_table_t{
     char* data;
-    unsigned int* starts;
-    unsigned int count;
-    unsigned int max;
-    unsigned int data_max;
+    uint32_t* starts;
+    uint32_t count;
+    uint32_t max;
+    uint32_t data_max;
 }const_table_t;
 
 void const_table_init(const_table_t *ct){
@@ -28,12 +182,20 @@ void const_table_init(const_table_t *ct){
 
     ct->count = 0;
     ct->max = 128;
-    ct->starts = calloc(ct->max,sizeof(unsigned int));
+    ct->starts = calloc(ct->max,sizeof(uint32_t));
+}
+
+void const_table_free(const_table_t *ct){
+    free(ct->data);
+    free(ct->starts);
+    ct->count=0;
+    ct->max=0;
+    ct->data_max=0;
 }
 
 void unescape_string(char* str){
-    unsigned int dst_idx = 0;
-    unsigned int src_idx = 0;
+    uint32_t dst_idx = 0;
+    uint32_t src_idx = 0;
     while(str[src_idx] != '\0'){
         if(str[src_idx] == '\\'){
             src_idx++;
@@ -59,8 +221,8 @@ void unescape_string(char* str){
     str[dst_idx] = '\0';
 }
 
-void const_table_add(const_table_t *ct, char* c, unsigned int size){
-    unsigned int data_idx = ct->starts[ct->count];
+void const_table_add(const_table_t *ct, char* c, uint32_t size){
+    uint32_t data_idx = ct->starts[ct->count];
     if(data_idx + size > ct->data_max){
         do{
             ct->data_max = ct->data_max*2;
@@ -70,7 +232,7 @@ void const_table_add(const_table_t *ct, char* c, unsigned int size){
     }
     if(ct->count >= ct->max){
         ct->max = ct->max*2;
-        ct->starts = (unsigned int*) realloc(ct->starts, ct->max * sizeof(unsigned int));
+        ct->starts = (uint32_t*) realloc(ct->starts, ct->max * sizeof(uint32_t));
         CHECK(ct->starts,"Not enough memory for const table");
     }
     ct->starts[ct->count+1] = ct->starts[ct->count] + size;
@@ -78,19 +240,18 @@ void const_table_add(const_table_t *ct, char* c, unsigned int size){
     memcpy( ct->data + data_idx , c , sizeof(char) * size);
 }
 
-char* const_table_get(const_table_t *ct, unsigned int idx){
+char* const_table_get(const_table_t *ct, uint32_t idx){
     CHECK(idx < ct->count, "Tried accessing out of bounds constant from const table");
     return &ct->data[ct->starts[idx]];
 }
 
 void const_table_show(const_table_t *ct){
     if(!ct) return;
-    for(unsigned int i = 0 ; i < ct->count ; ++i){
+    for(uint32_t i = 0 ; i < ct->count ; ++i){
         char* entry = const_table_get(ct,i);
         fprintf(stderr,"%08x:\t%s\n",ct->starts[i],entry);
     }
 }
-
 
 int main(int argc,char* argv[]){
     if(argc > 2){
@@ -130,12 +291,40 @@ int main(int argc,char* argv[]){
         const_table_add(&const_table,buff,strlen(buff)+1);
     }
 
-    // fprintf(stderr,"\t.Consts\n");
-    // const_table_show(&const_table);
+    fscanf(fp,".Instructions\n");
+    instruction_list_t instruction_list = {0};
+    instruction_list_init(&instruction_list);
 
-    
-
-
+    while(true){
+        fscanf(fp," ");
+        int c = getc(fp);
+        if(c == EOF || c == '-'){
+            ungetc(c,fp);
+            break;
+        }
+        char buff[32];
+        fscanf(fp,"%*x:\t%31s",buff);
+        instruction_t instruction;
+        instruction.op = get_opcode_from_str(buff);
+        if(instruction.op == INVALID){
+            fscanf(fp,"%*[^\n]\n");
+            continue;
+        }else if(instruction.op == FLOAT){
+            double f;
+            fscanf(fp,"%lf\n",&f);
+            instruction.arg = double_to_bits(f);
+        }else if(opcode_has_arg(instruction.op)){
+            long long int v;
+            fscanf(fp,"%lld\n",&v);
+            instruction.arg = v;
+        }
+        instruction_list_add(&instruction_list , instruction);
+    }
     fclose(fp);
+
+    const_table_show(&const_table);
+    instruction_list_show(&instruction_list);
+
+    const_table_free(&const_table);
     exit(0);
 }
