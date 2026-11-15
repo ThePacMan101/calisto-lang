@@ -1495,7 +1495,7 @@ Parser.funcbody = function()
     end
     Parser.match(")")
     local old_loop_count = Parser.loop_count
-    Parser.loop_count = 0 
+    Parser.loop_count = 0
     local body = Parser.block()
     Parser.loop_count = old_loop_count
     Parser.match("end")
@@ -1929,6 +1929,7 @@ Generator.init = function()
     Generator.consts = {} -- : {string}
     Generator.opcodes = {} -- : {integer}
     Generator.forloop_count = 0
+    Generator.popstack = {}
     -- INVALID
     -- If the compiler generates this, there's a bug!
 
@@ -2102,6 +2103,10 @@ consts_getidx = function(entry)
         end
     end
 end
+env_size = function(env)
+    if env == nil then return 0 end
+    return env.idx + 1
+end
 consts_push = function(entry)
     local idx = consts_getidx(entry)
     if idx ~= nil then
@@ -2162,8 +2167,8 @@ Generator.gen_expr = function(node,env)
         end
         Generator.new("NEWTABLE",#node.keyvalues)
     elseif node.tag == "TableIndexExpr" then
-        Generator.gen_expr(node.table)
-        Generator.gen_expr(node.index)
+        Generator.gen_expr(node.table,env)
+        Generator.gen_expr(node.index,env)
         Generator.new("GETTABLE")
     elseif node.tag == "BinExpr" then
         Generator.gen_expr(node.e1,env)
@@ -2262,7 +2267,7 @@ Generator.gen_expr = function(node,env)
             Generator.error("Unkown binary operator "..(node.op or "nil"))
         end
     elseif node.tag == "UnaryExpr" then
-        Generator.gen_expr(node.e)
+        Generator.gen_expr(node.e,env)
         if     node.op == "~" then
             Generator.new("BNOT")
         elseif node.op == "#" then
@@ -2284,9 +2289,9 @@ Generator.gen_expr = function(node,env)
         Generator.new("INVALID","LAMBDAEXPR_END")
     elseif node.tag == "FuncCallExpr" then
         for i=1,#node.args do
-            Generator.gen_expr(node.args[i])
+            Generator.gen_expr(node.args[i],env)
         end
-        Generator.gen_expr(node.func)
+        Generator.gen_expr(node.func,env)
         Generator.new("CALL",#node.args)
     else
         Generator.error("Unkown AST node in expression: "..node.tag)
@@ -2303,7 +2308,7 @@ Generator.gen_stmt = function(node,env)
         for i=1,#node.args do
             Generator.gen_expr(node.args[i],env)
         end
-        Generator.gen_expr(node.func)
+        Generator.gen_expr(node.func,env)
         Generator.new("CALL",#node.args)
         Generator.new("POP") -- descarto o valor de retorno
     elseif node.tag == "AttributionStmt" then
@@ -2322,6 +2327,10 @@ Generator.gen_stmt = function(node,env)
             Generator.new("SETTABLE")
         end
     elseif node.tag == "BreakStmt" then
+        local start = Generator.popstack[#Generator.popstack]
+        for _=1,env_size(env) - start do
+            Generator.new("POP")
+        end
         Generator.new("TMP_BREAK")
     elseif node.tag == "WhileStmt" then
         -- while condition do
@@ -2334,14 +2343,20 @@ Generator.gen_stmt = function(node,env)
         -- L1:
         -- gen_expr(condition)
         -- JMPTRUE L0
+
         Generator.new("JMP") -- missing target
         local JMP_index = #Generator.opcodes
         local loop_start = #Generator.opcodes+1
+
+        -- I need this in order to pop local variables when a break occurs
+        Generator.popstack[#Generator.popstack+1] = env_size(env)
         Generator.gen_stmt(node.block,env)
+        Generator.popstack[#Generator.popstack] = nil
+
         local JMP_target = #Generator.opcodes+1 - JMP_index
         Generator.opcodes[JMP_index] = "JMP "..JMP_target
         Generator.gen_expr(node.condition,env)
-        Generator.new("JMPTRUE",loop_start)
+        Generator.new("JMPTRUE",loop_start - (#Generator.opcodes+1))
         Generator.fillbreaks(loop_start)
     elseif node.tag == "IfStmt" then
         -- if cond then
@@ -2378,6 +2393,7 @@ Generator.gen_stmt = function(node,env)
     elseif node.tag == "LocalStmt" then
         Generator.gen_expr(node.value,env)
         Generator.gen_stmt(node.remainder,env_push(env,node.name))
+        Generator.new("POP")
         -- local x = 10
         -- do
         --    local x = x + 10
@@ -2440,6 +2456,7 @@ Generator.gen_stmt = function(node,env)
         -- It's a bit of a hack, but ok. I need to push them to the stack btw,
         -- otherwise this would break local declarations inside the for loop
 
+
         local new_env
         Generator.gen_expr(node.fst,env)
         new_env = env_push(env,node.idx)
@@ -2458,9 +2475,14 @@ Generator.gen_stmt = function(node,env)
         Generator.new("JMP") -- missing jump target
         local JMP_index = #Generator.opcodes
         local loop_start = #Generator.opcodes+1
+
         Generator.forloop_count = Generator.forloop_count + 1
+        -- I need this in order to pop local variables when a break occurs
+        Generator.popstack[#Generator.popstack+1] = env_size(env)
         Generator.gen_stmt(node.block,new_env)
+        Generator.popstack[#Generator.popstack] = nil
         Generator.forloop_count = Generator.forloop_count - 1
+
         Generator.new("GETLOCAL",idx_idx)
         Generator.new("GETLOCAL",inc_idx)
         Generator.new("ADD")
@@ -2469,10 +2491,26 @@ Generator.gen_stmt = function(node,env)
         local JMP_target = #Generator.opcodes+1 - JMP_index
         Generator.opcodes[JMP_index] = "JMP "..JMP_target
 
-        Generator.new("GETLOCAL",idx_idx)
-        Generator.new("GETLOCAL",lst_idx)
-        Generator.new("LEQ")
-        Generator.new("JMPTRUE",loop_start - (#Generator.opcodes+1))
+
+        if node.inc.tag == "NumberExpr" then
+            -- generate faster code when you are certain the loop is upwards
+            Generator.new("GETLOCAL",idx_idx)
+            Generator.new("GETLOCAL",lst_idx)
+            Generator.new("LEQ")
+            Generator.new("JMPTRUE",loop_start - (#Generator.opcodes+1))
+        else
+            -- this handles for loops that go up and down...
+            -- (lst - i) * inc >= 0
+            Generator.new("GETLOCAL",lst_idx)
+            Generator.new("GETLOCAL",idx_idx)
+            Generator.new("SUB")
+            Generator.new("GETLOCAL",inc_idx)
+            Generator.new("MUL")
+            Generator.new("INT",0)
+            Generator.new("GEQ")
+            Generator.new("JMPTRUE",loop_start - (#Generator.opcodes+1))
+        end
+
         Generator.new("POP")
         Generator.new("POP")
         Generator.new("POP")
@@ -2496,7 +2534,7 @@ Generator.print = function()
         print(string.format("%08x",i-1)..":\t[["..
         escape_string(Generator.consts[i]).."]]")
     end
-    
+
     print("\n.Instructions")
     for i=1,#Generator.opcodes do
         io.write(string.format("%08x",i-1)..":\t"..Generator.opcodes[i].."\n")

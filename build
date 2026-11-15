@@ -1,0 +1,8 @@
+#!/usr/bin/sh
+
+# compile
+gcc -c vm.c -o bin/vm.o
+gcc -c core.c -o bin/core.o
+
+# link
+gcc vm.c core.c -o vm -Wall -Wextra -Wimplicit-fallthrough=0 -lm

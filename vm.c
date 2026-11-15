@@ -3,44 +3,11 @@
 #include <lua.h>
 #include <string.h>
 #include <stdbool.h>
+#include "core.h"
 
-#define CHECK(x , ...)           \
-do{                              \
-if(!(x)){                        \
-    fprintf(stderr,"[ERROR]: "); \
-    fprintf(stderr,__VA_ARGS__); \
-    fprintf(stderr,"\n");        \
-    exit(1);                     \
-}                                \
-}while(false);
 
-static int64_t double_to_bits(double f){ int64_t b; memcpy(&b, &f, sizeof b); return b; }
-static double  bits_to_double(int64_t b){ double f; memcpy(&f, &b, sizeof f); return f; }
-
-#define INSTRUCTION_LIST(X) \
-    X(INT) X(FLOAT) X(STRING) X(NIL) X(NEWTABLE) X(CMD_TRUE) X(CMD_FALSE) \
-    X(ADD) X(SUB) X(MUL) X(DIV) X(DIVINT) X(POW) X(MOD) \
-    X(BAND) X(XOR) X(BOR) X(RSHIFT) X(LSHIFT) X(CAT) X(LT) X(LEQ) \
-    X(GT) X(GEQ) X(EQ) X(NEQ) \
-    X(NEG) X(LNOT) X(SIZE) X(BNOT) \
-    X(DUP) X(POP) X(JMP) X(JMPTRUE) X(JMPFALSE) X(GETLOCAL) X(SETLOCAL) \
-    X(GETGLOBAL) X(SETGLOBAL) X(SETTABLE) X(GETTABLE) X(CALL) \
-    X(INVALID)
-
-#define GENERATE_ENUM(OP) OP,
-enum OPCODE{
-     INSTRUCTION_LIST(GENERATE_ENUM)
-};
-typedef struct _instruction_t{
-    enum OPCODE op;
-    int64_t arg;
-}instruction_t;
-
-typedef struct _instruction_list_t{
-    instruction_t *data;
-    uint32_t size;
-    uint32_t max;
-} instruction_list_t;
+int64_t double_to_bits(double f){ int64_t b; memcpy(&b, &f, sizeof b); return b; }
+double  bits_to_double(int64_t b){ double f; memcpy(&f, &b, sizeof f); return f; }
 
 void instruction_list_init(instruction_list_t * is){
     CHECK(is->data == NULL,"Tried reallocating an instruction list");
@@ -69,6 +36,7 @@ bool opcode_has_arg(enum OPCODE op){
             return false;
     }
 }
+
 enum OPCODE get_opcode_from_str(char* str){
     switch(str[0]){
         case 'A': return ADD;
@@ -125,7 +93,8 @@ enum OPCODE get_opcode_from_str(char* str){
         }
         case 'N': switch(str[2]){
             case 'Q': return NEQ;
-            case 'I': return NIL;
+            case 'G': return NEG;
+            case 'L': return NIL;
             case 'W': return NEWTABLE;
         }
         case 'P': switch(str[2]){
@@ -145,8 +114,9 @@ enum OPCODE get_opcode_from_str(char* str){
         }
         case 'T': return CMD_TRUE;
         case 'X': return XOR;
+        default:
+            CHECK(false,"Found an invalid OPCODE in bytecode: %s",str);
     }
-    CHECK(false,"Found an invalid OPCODE in bytecode: %s",str);
 }
 
 void instruction_list_show(instruction_list_t *is){
@@ -159,22 +129,15 @@ void instruction_list_show(instruction_list_t *is){
     };
 
     for(uint32_t i = 0 ; i < is->size ; ++i){
-        printf("%s",opcode_names[is->data[i].op]);
+        fprintf(stderr,"%s",opcode_names[is->data[i].op]);
         if(is->data[i].op == FLOAT){
-            printf(" %.17g",bits_to_double(is->data[i].arg));
+            fprintf(stderr," %.17g",bits_to_double(is->data[i].arg));
         }else if(opcode_has_arg(is->data[i].op)){
-            printf(" %lld",(long long)is->data[i].arg);
+            fprintf(stderr," %lld",(long long)is->data[i].arg);
         }
-        printf("\n");
+        fprintf(stderr,"\n");
     }
 }
-typedef struct _const_table_t{
-    char* data;
-    uint32_t* starts;
-    uint32_t count;
-    uint32_t max;
-    uint32_t data_max;
-}const_table_t;
 
 void const_table_init(const_table_t *ct){
     ct->data_max  = 1024;
@@ -230,7 +193,7 @@ void const_table_add(const_table_t *ct, char* c, uint32_t size){
         ct->data = (char*) realloc(ct->data,ct->data_max);
         CHECK(ct->data,"Not enough memory for const table");
     }
-    if(ct->count >= ct->max){
+    if(ct->count >= ct->max-1){
         ct->max = ct->max*2;
         ct->starts = (uint32_t*) realloc(ct->starts, ct->max * sizeof(uint32_t));
         CHECK(ct->starts,"Not enough memory for const table");
@@ -284,8 +247,9 @@ int main(int argc,char* argv[]){
             break;
         }
         fscanf(fp,"%*x:\t[[");
-        fscanf(fp,"%[^\n]",buff);
+        fscanf(fp,"%2045[^\n]",buff);
         int string_size = strlen(buff)-2;
+        CHECK(buff[string_size]==']',"too long string found in constant table");
         buff[string_size]='\0';
         unescape_string(buff);
         const_table_add(&const_table,buff,strlen(buff)+1);
@@ -322,8 +286,11 @@ int main(int argc,char* argv[]){
     }
     fclose(fp);
 
-    const_table_show(&const_table);
-    instruction_list_show(&instruction_list);
+    vm_context_t context;
+    context.is = &instruction_list;
+    context.ct = &const_table;
+
+    vm_run(&context);
 
     const_table_free(&const_table);
     exit(0);
