@@ -14,3 +14,14 @@ if #("ab" .. "cd") ~= 4 then local _ = nil + 1 end
 
 local escapes = "a\tb\nc\\d\"e"
 if #escapes ~= 9 then local _ = nil + 1 end
+
+do
+    local s = "sum: " .. 2 + 3
+    print(s)
+    print("a" .. "b" .. "c")
+
+    print(not nil, not false, not 0, not "")
+
+    print(10 == 10, 10 ~= 20, 5 < 10, 10 <= 10, 20 > 10, 10 >= 15)
+    print("abc" == "abc", "abc" ~= "def")
+end

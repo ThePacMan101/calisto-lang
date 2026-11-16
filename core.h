@@ -77,6 +77,16 @@ enum LUA_TYPE{
     LUA_TABLE,
     LUA_LAMBDA
 };
+
+struct _lua_lambda_t{
+    // TODO closures
+    lua_val_t (*builtin)(vm_context_t*,uint8_t);
+
+    bool is_builtin;
+    uint32_t stack_ptr;
+};
+
+
 struct _lua_val_t{
     enum LUA_TYPE type;
     union{
@@ -85,7 +95,7 @@ struct _lua_val_t{
         int64_t integer;
         double flt;
         lua_table_t* tab;
-        lua_lambda_t* lmb;
+        lua_lambda_t lmb;
     } as;
 };
 
@@ -100,15 +110,6 @@ struct _lua_table_t{
     uint64_t size;
     hash_table_entry_t **ht;
     bool correct_arr_size;
-};
-
-struct _lua_lambda_t{
-    // TODO closures
-    lua_val_t (*builtin)(lua_val_t*);
-    bool is_builtin;
-
-    uint8_t num_args;
-    uint32_t stack_ptr;
 };
 
 

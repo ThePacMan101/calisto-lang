@@ -113,7 +113,11 @@ bool lua_val_eq(lua_val_t x,lua_val_t y){
         case LUA_TABLE:
             return x.as.tab == y.as.tab;
         case LUA_LAMBDA:
-            return x.as.lmb == y.as.lmb;
+            if(x.as.lmb.is_builtin){
+                return x.as.lmb.builtin == y.as.lmb.builtin;
+            }else{
+                return x.as.lmb.stack_ptr == y.as.lmb.stack_ptr;
+            }
         case LUA_STRING:
             return !strcmp(x.as.str,y.as.str);
     }
@@ -327,12 +331,241 @@ void stack_set_at(stack_t* stack,uint64_t idx,lua_val_t val){
     stack->data[idx] = val;
 }
 
+lua_val_t builtin_print(vm_context_t *ctx,uint8_t num_args){
+    if(num_args == 0) {
+        fprintf(stdout,"\n");
+        return (lua_val_t){.type=LUA_NIL};
+    }
+    lua_val_t *args = calloc(num_args,sizeof(lua_val_t));
+    for(int i=num_args-1 ; i>=0 ; --i){
+        args[i] = stack_pop(ctx->stack);
+    }
+    switch(args[0].type){
+        case LUA_BOOL:
+            fprintf(stdout,"%s",(args[0].as.boolean)?"true":"false");
+            break;
+        case LUA_NIL:
+            fprintf(stdout,"nil");
+            break;
+        case LUA_STRING:
+            fprintf(stdout,"%s",args[0].as.str);
+            break;
+        case LUA_INT:
+            fprintf(stdout,"%ld",args[0].as.integer);
+            break;
+        case LUA_FLOAT:
+            fprintf(stdout,"%lf",args[0].as.flt);
+            break;
+        case LUA_TABLE:
+            fprintf(stdout,"table: %p",&args[0]);
+            break;
+        case LUA_LAMBDA:
+            fprintf(stdout,"function: %p",&args[0]);
+            break;
+    }
+    for(int i=1 ; i < num_args ; ++i){
+        fprintf(stdout,"\t");
+        switch(args[i].type){
+            case LUA_BOOL:
+                fprintf(stdout,"%s",(args[i].as.boolean)?"true":"false");
+                break;
+            case LUA_NIL:
+                fprintf(stdout,"nil");
+                break;
+            case LUA_STRING:
+                fprintf(stdout,"%s",args[i].as.str);
+                break;
+            case LUA_INT:
+                fprintf(stdout,"%ld",args[i].as.integer);
+                break;
+            case LUA_FLOAT:
+                fprintf(stdout,"%lf",args[i].as.flt);
+                break;
+            case LUA_TABLE:
+                fprintf(stdout,"table: %p",&args[i]);
+                break;
+            case LUA_LAMBDA:
+                fprintf(stdout,"function: %p",&args[i]);
+                break;
+        }
+    }
+    fprintf(stdout,"\n");
+    free(args);
+    return (lua_val_t){.type=LUA_NIL};
+}
+
+lua_val_t builtin_type(vm_context_t *ctx,uint8_t num_args){
+    if(num_args<1)
+        RUNTIME_ERROR("bad argument #1 to 'type' (value expected)");
+
+    for(int _=0;_<num_args-1;++_) (void)stack_pop(ctx->stack);
+
+    lua_val_t val = stack_pop(ctx->stack);
+
+    switch(val.type){
+        case LUA_BOOL:
+            return (lua_val_t){.type=LUA_STRING,.as.str="boolean"};
+        case LUA_NIL:
+            return (lua_val_t){.type=LUA_STRING,.as.str="nil"};
+        case LUA_STRING:
+            return (lua_val_t){.type=LUA_STRING,.as.str="string"};
+        case LUA_INT: case LUA_FLOAT:
+            return (lua_val_t){.type=LUA_STRING,.as.str="number"};
+        case LUA_TABLE:
+            return (lua_val_t){.type=LUA_STRING,.as.str="table"};
+        case LUA_LAMBDA:
+            return (lua_val_t){.type=LUA_STRING,.as.str="function"};
+    }
+    return (lua_val_t){.type=LUA_STRING,.as.str="unkown type"}; // unreachable
+}
+
+lua_val_t builtin_math_type(vm_context_t *ctx,uint8_t num_args){
+    if(num_args<1)
+        RUNTIME_ERROR("bad argument #1 to 'type' (value expected)");
+
+    for(int _=0;_<num_args-1;++_) (void)stack_pop(ctx->stack);
+
+    lua_val_t val = stack_pop(ctx->stack);
+
+    switch(val.type){
+        case LUA_INT:
+            return (lua_val_t){.type=LUA_STRING,.as.str="integer"};
+        case LUA_FLOAT:
+            return (lua_val_t){.type=LUA_STRING,.as.str="float"};
+        default:
+            return (lua_val_t){.type=LUA_NIL};
+    }
+    return (lua_val_t){.type=LUA_NIL}; // unreachable
+}
+
+
+#define builtin_from_math(func,cfunc) \
+lua_val_t builtin_##func (vm_context_t *ctx, uint8_t num_args){ \
+    if(num_args < 1) \
+        RUNTIME_ERROR("bad argument #1 for '%s' (value expected)",#func); \
+    for(int _=0;_<num_args-1;++_) (void)stack_pop(ctx->stack); \
+    lua_val_t val = stack_pop(ctx->stack); \
+    if(!lua_val_is_number(val)) \
+        RUNTIME_ERROR("bad argument #1 for '%s' (number expected, got %s)",#func,lua_type_as_string(val.type)); \
+    return (lua_val_t){.type=LUA_FLOAT,.as.flt=cfunc(val.as.flt)}; \
+}
+
+builtin_from_math(ceil,ceil)
+builtin_from_math(floor,floor)
+builtin_from_math(sin,sin)
+builtin_from_math(cos,cos)
+builtin_from_math(tan,tan)
+builtin_from_math(exp,exp)
+builtin_from_math(log,log)
+double _aux_deg(double in_rad){return in_rad*(180.0L/3.1415926535897931L);}
+builtin_from_math(deg,_aux_deg)
+double _aux_rad(double in_deg){return in_deg * 3.1415926535897931L / 180.0l;}
+builtin_from_math(rad,_aux_rad)
+builtin_from_math(abs,fabs)
+builtin_from_math(sqrt,sqrt)
+
+#undef builtin_from_math
+
+lua_table_t* get_lib_math(){
+    lua_table_t* lib_math = malloc(sizeof(lua_table_t));
+    lua_table_init(lib_math);
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="pi"},
+    (lua_val_t){.type=LUA_FLOAT,.as.flt=3.1415926535897931L});
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="huge"},
+    (lua_val_t){.type=LUA_FLOAT,.as.flt=(1.0L/0.0L)});
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="maxinteger"},
+    (lua_val_t){.type=LUA_INT,.as.integer=INT64_MAX});
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="mininteger"},
+    (lua_val_t){.type=LUA_INT,.as.integer=INT64_MIN});
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="ceil"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_ceil}});
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="floor"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_floor}});
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="sin"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_sin}});
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="cos"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_cos}});
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="tan"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_tan}});
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="exp"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_exp}});
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="log"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_log}});
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="deg"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_deg}});
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="rad"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_rad}});
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="abs"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_abs}});
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="sqrt"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_sqrt}});
+
+    return lib_math;
+}
+
 void vm_run(vm_context_t *ctx){
     stack_t stack = {.base=0};
     heap_t heap;
     ctx->stack = &stack;
     ctx->heap  = &heap;
     uint64_t ic = 0;
+
+
+    // global table
+    lua_table_t _G;
+    lua_table_init(&_G);
+
+    lua_table_add(
+        &_G,
+        (lua_val_t){.type=LUA_STRING,.as.str="print"},
+        (lua_val_t){
+            .type=LUA_LAMBDA,
+            .as.lmb=(lua_lambda_t){.builtin=builtin_print,.is_builtin=true}
+        }
+    );
+
+    lua_table_add(
+        &_G,
+        (lua_val_t){.type=LUA_STRING,.as.str="math"},
+        (lua_val_t){
+            .type=LUA_TABLE,
+            .as.tab=get_lib_math()
+        }
+    );
+
+    lua_table_add(
+        &_G,
+        (lua_val_t){.type=LUA_STRING,.as.str="type"},
+        (lua_val_t){
+            .type=LUA_LAMBDA,
+            .as.lmb=(lua_lambda_t){.builtin=builtin_type,.is_builtin=true}
+        }
+    );
+
+    lua_table_add(
+        &_G,
+        (lua_val_t){.type=LUA_STRING,.as.str="_G"},
+        (lua_val_t){
+            .type=LUA_TABLE,
+            .as.tab=&_G
+        }
+    );
+
     while(ic < ctx->is->size){
         instruction_t inst = ctx->is->data[ic];
         switch(inst.op){
@@ -1003,28 +1236,62 @@ void vm_run(vm_context_t *ctx){
             }
             break;
             case GETGLOBAL:{
-                // TODO
+                char* name = const_table_get(ctx->ct,inst.arg);
+                lua_val_t val = lua_table_get(&_G,(lua_val_t){.type=LUA_STRING,.as.str=name});
+                stack_push(&stack,val);
             }
             break;
             case SETGLOBAL:{
-                // TODO
+                char* name = const_table_get(ctx->ct,inst.arg);
+                lua_val_t val = stack_pop(&stack);
+                lua_table_add(&_G,(lua_val_t){.type=LUA_STRING,.as.str=name},val);
             }
             break;
             case SETTABLE:{
-                // TODO
+                lua_val_t idx = stack_pop(&stack);
+                lua_val_t tab = stack_pop(&stack);
+                lua_val_t val = stack_pop(&stack);
+                if(tab.type != LUA_TABLE)
+                    RUNTIME_ERROR("attempt to index a %s value",
+                    lua_type_as_string(tab.type));
+                lua_table_add(tab.as.tab,idx,val);
             }
             break;
             case GETTABLE:{
-                // TODO
+                lua_val_t idx = stack_pop(&stack);
+                lua_val_t tab = stack_pop(&stack);
+                if(tab.type != LUA_TABLE)
+                    RUNTIME_ERROR("attempt to index a %s value",
+                    lua_type_as_string(tab.type));
+                lua_val_t val = lua_table_get(tab.as.tab,idx);
+                stack_push(&stack,val);
             }
             break;
             case CALL:{
-                // TODO
+                lua_val_t func = stack_pop(&stack);
+                if(func.type != LUA_LAMBDA)
+                    RUNTIME_ERROR("attempt to call a %s value",
+                    lua_type_as_string(func.type));
+
+                if(! func.as.lmb.is_builtin){
+                    RUNTIME_ERROR("non builtin functions not supported");
+                }
+                else{
+                    lua_val_t retval = func.as.lmb.builtin(ctx,inst.arg);
+                    stack_push(&stack,retval);
+                }
+
             }
             break;
 
             case INVALID: default:
-                RUNTIME_ERROR("bad binary format (corrupted chunk)");
+                RUNTIME_ERROR("bad binary format "
+                "(either corrupted chunk or non-implemented feature)\n"
+                "non implemented features are:\n"
+                "\t* function definitions\n"
+                "\t* return statements\n"
+                "\t* multiple return values\n"
+                "\t* most stdlib functions\n");
         }
         ic++;
     }

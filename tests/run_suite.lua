@@ -43,12 +43,7 @@ local VM_TIMEOUT = 5
 -- one of them fails right away with a clear message, instead of failing in
 -- some confusing way later. Remove entries as you implement them.
 local vm_unsupported = {
-   INVALID = true, -- functions and return statements
-   GETGLOBAL = true,
-   SETGLOBAL = true,
-   GETTABLE = true,
-   SETTABLE = true,
-   CALL = true,
+   INVALID = true -- functions and return statements
 }
 
 local GREEN = "\27[32m"
