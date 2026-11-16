@@ -1,5 +1,8 @@
 #!/usr/bin/sh
 
+# Autor: Lucas Pimentel Alves da Costa
+# DRE: 123168690
+
 # compile
 gcc -c vm.c -o bin/vm.o
 gcc -c core.c -o bin/core.o

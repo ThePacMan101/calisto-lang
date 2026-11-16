@@ -1,3 +1,8 @@
+--[[
+    Autor: Lucas Pimentel Alves da Costa
+    DRE: 123168690
+]]
+
 --[================================================================================[
  ▄████████    ▄████████  ▄█        ▄█     ▄████████     ███      ▄██████▄
 ███    ███   ███    ███ ███       ███    ███    ███ ▀█████████▄ ███    ███
@@ -9,11 +14,12 @@
 ████████▀    ███    █▀  █████▄▄██ █▀    ▄████████▀     ▄████▀    ▀██████▀
                         ▀
 ]================================================================================]
+
 compiler_config = {
     lexer_error_msgs = true,
     parser_error_msgs = true,
     lexer_quiet  = true,
-    generator_quiet = true,
+    generator_quiet = false,
     parser_quiet  = true,
     eval_expression  = false
 }
@@ -2573,11 +2579,11 @@ The available flags are:
 
         Supresses Parser output, i.e. the regenerated lua file
 
-    -ex or --eval_expression:default false
+    -ex or --eval_expression: default false
 
         Lexes, Parses and Evaluates a single expression.
 
-    -gq or --generator_quiet: default true
+    -gq or --generator_quiet: default false
 
         Supresses Generator output, i.e. the bytecode
 

@@ -1,3 +1,0 @@
-var1
-__variable__ = 0x10
-local number = 11; local number2 = 12
