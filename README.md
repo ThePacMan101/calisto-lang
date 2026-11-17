@@ -63,7 +63,12 @@ $
 30    100
 10    100
 ```
-
+*Uma observação importante*, se você usar o pipe desse jeito, erros durante a geração de código
+não vão para a saída padrão, para ver se um programa gera um erro de sintaxe você deve apenas
+usar o gerador de código (podendo ler de um arquivo ou da entrada padrão, sua escolha).
+```sh
+$ lua calisto.lua
+```
 Se você já tiver um arquivo pronto, você também pode fazer:
 Exemplo:
 ```sh
@@ -74,6 +79,66 @@ $
 10    100
 30    100
 10    100
+```
+
+Se você *quiser muito* testar tudo de uma vez, checando se ocorre algum erro, coloque o programa
+lua de entrada em algum arquivo, ex: `programa.lua`, e faça:
+```sh
+$ lua calisto.lua -gq=true < programa.lua && lua calisto.lua < programa.lua | ./vm
+```
+A flag `-gq=false` faz a primeira chamada do gerador de código não gerar o código, somente checar por erros de sintaxe.
+
+Considere o seguinte exemplo:
+```lua
+-- programa.lua
+local x = 10
+
+for i=1,5 do
+    local x = x + i
+    print("i,x: ",i,x)
+    y = math.cos(x)
+    print("y: ",y)
+end
+print("x: "..x)
+```
+```sh
+$ lua calisto.lua -gq=true < programa.lua && lua calisto.lua < programa.lua | ./vm
+
+$ i,x:    1       11
+  y:      0.004426
+  i,x:    2       12
+  y:      0.843854
+  i,x:    3       13
+  y:      0.907447
+  i,x:    4       14
+  y:      0.136737
+  i,x:    5       15
+  y:      -0.759688
+  x: 10
+
+```
+E caso `programa.lua` tenha algum erro de sintaxe:
+```lua
+-- programa.lua
+local x = 10
+
+for i=1,5 do
+    local x = x + i
+    print("i,x: ",i,x)
+    y = math.cos(x)
+    print("y: ",y)
+end
+function -- erro de sintaxe aqui
+print("x: "..x)
+```
+```sh
+$ lua calisto.lua -gq=true < programa.lua && lua calisto.lua < programa.lua | ./vm
+
+$ [PARSER ERROR] Expected a identifier, but got the string "x: " instead at line 10 position 6
+near print("x: "..x)
+          ^
+  [ERROR]: Found an invalid OPCODE in bytecode:
+
 ```
 
 ## Bytecode:
