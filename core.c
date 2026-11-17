@@ -86,6 +86,8 @@ char* lua_type_as_string(enum LUA_TYPE type){
         case LUA_FLOAT: return "float";
         case LUA_TABLE: return "table";
         case LUA_LAMBDA: return "function";
+        case LUA_USERDATA: case LUA_USERDATA_FILE_PTR:
+            return "userdata";
     }
     return "unknown type"; // unreachable
 }
@@ -121,6 +123,8 @@ bool lua_val_eq(lua_val_t x,lua_val_t y){
             }
         case LUA_STRING:
             return !strcmp(x.as.str,y.as.str);
+        case LUA_USERDATA: case LUA_USERDATA_FILE_PTR:
+            return x.as.userdata == y.as.userdata;
     }
     return false;
 }
@@ -197,11 +201,24 @@ uint64_t hash(lua_val_t val){
             x ^= x >> 30; x *= 0xbf58476d1ce4e5b1ULL;
             x ^= x >> 27; x *= 0x94d049bb133111ebULL;
             return x ^ (x >> 63);
-        case LUA_TABLE: case LUA_LAMBDA: case LUA_INT:
+        case LUA_TABLE: case LUA_INT: case LUA_USERDATA: case LUA_USERDATA_FILE_PTR:
             x  = val.as.integer; // I only care about the bits...
             x ^= x >> 30; x *= 0xbf58476d1ce4e5b1ULL;
             x ^= x >> 27; x *= 0x94d049bb133111ebULL;
             return x ^ (x >> 63);
+        case LUA_LAMBDA:
+            // TODO correct this as needed
+            if (val.as.lmb.is_builtin){
+                x = (uint64_t) val.as.lmb.builtin; // use the pointer
+                x ^= x >> 30; x *= 0xbf58476d1ce4e5b1ULL;
+                x ^= x >> 27; x *= 0x94d049bb133111ebULL;
+                return x ^ (x >> 63);
+            }else{
+                x = val.as.lmb.stack_ptr; // use the JMP address
+                x ^= x >> 30; x *= 0xbf58476d1ce4e5b1ULL;
+                x ^= x >> 27; x *= 0x94d049bb133111ebULL;
+                return x ^ (x >> 63);
+            }
     }
     return hashval; // unreachable
 }
@@ -363,6 +380,9 @@ lua_val_t builtin_print(vm_context_t *ctx,uint8_t num_args){
         case LUA_LAMBDA:
             fprintf(stdout,"function: %p",&args[0]);
             break;
+        case LUA_USERDATA: case LUA_USERDATA_FILE_PTR:
+            fprintf(stdout,"userdata: %p",&args[0]);
+            break;
     }
     for(int i=1 ; i < num_args ; ++i){
         fprintf(stdout,"\t");
@@ -387,6 +407,9 @@ lua_val_t builtin_print(vm_context_t *ctx,uint8_t num_args){
                 break;
             case LUA_LAMBDA:
                 fprintf(stdout,"function: %p",&args[i]);
+                break;
+            case LUA_USERDATA: case LUA_USERDATA_FILE_PTR:
+                fprintf(stdout,"userdata: %p",&args[0]);
                 break;
         }
     }
@@ -416,6 +439,8 @@ lua_val_t builtin_type(vm_context_t *ctx,uint8_t num_args){
             return (lua_val_t){.type=LUA_STRING,.as.str="table"};
         case LUA_LAMBDA:
             return (lua_val_t){.type=LUA_STRING,.as.str="function"};
+        case LUA_USERDATA: case LUA_USERDATA_FILE_PTR:
+            return (lua_val_t){.type=LUA_STRING,.as.str="userdata"};
     }
     return (lua_val_t){.type=LUA_STRING,.as.str="unkown type"}; // unreachable
 }
@@ -470,6 +495,204 @@ builtin_from_math(abs,fabs)
 builtin_from_math(sqrt,sqrt)
 
 #undef builtin_from_math
+
+static FILE* _input_handle = NULL;
+static FILE* _output_handle = NULL;
+
+static FILE* get_curr_input_handle(){
+    if(_input_handle == NULL) _input_handle = stdin;
+    return _input_handle;
+}
+static FILE* get_curr_output_handle(){
+    if(_output_handle == NULL) _output_handle = stdout;
+    return _output_handle;
+}
+static char* read_until(FILE*fp, int stop){
+    size_t len = 0, cap = 64;
+    char*buff = malloc(cap);
+    int c;
+    while((c = fgetc(fp)) != EOF && c != stop){
+        if(len + 1 >= cap) buff = realloc(buff,cap *=2);
+        buff[len++] = (char) c;
+    }
+    if(c == EOF && len == 0 && stop != EOF){
+        free(buff);
+        return NULL;
+    }
+    buff[len] = '\0';
+    return buff;
+}
+lua_val_t builtin_write(vm_context_t *ctx,uint8_t num_args){
+    FILE* fp = get_curr_output_handle();
+    lua_val_t* args = calloc(num_args,sizeof(lua_val_t));
+    for(int i = num_args-1 ; i >= 0 ; --i){
+        args[i] = stack_pop(ctx->stack);
+    }
+    for(int i = 0 ; i < num_args ; ++i){
+        switch(args[i].type){
+            case LUA_INT:
+                fprintf(fp,"%ld",args[i].as.integer);
+                break;
+            case LUA_FLOAT:
+                fprintf(fp,"%.17g",args[i].as.flt);
+                break;
+            case LUA_STRING:
+                fprintf(fp,"%s",args[i].as.str);
+                break;
+            default:
+                RUNTIME_ERROR("bad argument #%d to 'write' (string expected, got %s)",
+                i+1,lua_type_as_string(args[i].type));
+        }
+    }
+    free(args);
+    return (lua_val_t){.type=LUA_NIL};
+}
+lua_val_t builtin_read(vm_context_t *ctx,uint8_t num_args){
+    FILE* fp = get_curr_input_handle();
+    lua_val_t* args = calloc(num_args,sizeof(lua_val_t));
+    for(int i = num_args-1 ; i >= 0 ; --i){
+        args[i] = stack_pop(ctx->stack);
+    }
+
+    int stop = '\n';
+    if(num_args == 1){
+        lua_val_t fmt = args[0];
+        if(fmt.type != LUA_STRING
+        || (strcmp(fmt.as.str,"a") && strcmp(fmt.as.str,"*a") && strcmp(fmt.as.str,"*all")))
+            RUNTIME_ERROR("io.read with arguments different from 'a' are not supported");
+        stop = EOF;
+    }
+    free(args);
+    char* str = read_until(fp,stop);
+    if(str == NULL) return (lua_val_t){.type=LUA_NIL};
+    return (lua_val_t){.type=LUA_STRING,.as.str=str};
+}
+lua_val_t builtin_open(vm_context_t *ctx,uint8_t num_args){
+    lua_val_t mode = (lua_val_t){.type=LUA_STRING,.as.str="r"};
+    lua_val_t filename;
+
+    for(int i = num_args-1 ; i >= 2 ; ++i){
+        (void) stack_pop(ctx->stack); // pop extra args
+    }
+
+    if(num_args == 1){
+        filename = stack_pop(ctx->stack);
+    }else if(num_args == 2){
+        mode = stack_pop(ctx->stack);
+        if(mode.type!=LUA_STRING
+        ||(strcmp(mode.as.str,"r") && strcmp(mode.as.str,"rb")
+        && strcmp(mode.as.str,"w") && strcmp(mode.as.str,"wb")
+        && strcmp(mode.as.str,"a") && strcmp(mode.as.str,"ab")
+        && strcmp(mode.as.str,"r+") && strcmp(mode.as.str,"r+b")
+        && strcmp(mode.as.str,"w+") && strcmp(mode.as.str,"w+b")
+        && strcmp(mode.as.str,"w+") && strcmp(mode.as.str,"w+b")
+        && strcmp(mode.as.str,"a+") && strcmp(mode.as.str,"a+b")))
+            RUNTIME_ERROR("bad argument #2 to 'open' (invalid mode)");
+
+        filename = stack_pop(ctx->stack);
+        if(filename.type!=LUA_STRING)
+            RUNTIME_ERROR("bad argument #1 to 'open' (string expected, got string)");
+
+    }else{
+        RUNTIME_ERROR("bad argument #1 to 'open' (string expected, got no value)");
+    }
+    FILE* handle = fopen(filename.as.str,mode.as.str);
+    if(handle == NULL){
+        RUNTIME_ERROR("%s: No such file or directory",filename.as.str);
+    }
+    return (lua_val_t){.type=LUA_USERDATA_FILE_PTR,.as.userdata=handle};
+}
+lua_val_t builtin_input(vm_context_t *ctx,uint8_t num_args){
+    FILE* new_input = stdin;
+    for(int i = num_args-1 ; i >= 1 ; ++i){
+        (void)stack_pop(ctx->stack);
+    }
+    if(num_args>0){
+        lua_val_t file = stack_pop(ctx->stack);
+        if(file.type != LUA_USERDATA_FILE_PTR)
+            RUNTIME_ERROR("bad argument #1 to 'input' (FILE* expected, got %s)",
+            lua_type_as_string(file.type));
+
+         new_input = file.as.userdata;
+    }
+
+    _input_handle = new_input;
+
+    return (lua_val_t){.type=LUA_USERDATA_FILE_PTR,.as.userdata=new_input};
+}
+lua_val_t builtin_output(vm_context_t *ctx,uint8_t num_args){
+    FILE* new_output = stdout;
+    for(int i = num_args-1 ; i >= 1 ; ++i){
+        (void)stack_pop(ctx->stack);
+    }
+    if(num_args>0){
+        lua_val_t file = stack_pop(ctx->stack);
+        if(file.type != LUA_USERDATA_FILE_PTR)
+            RUNTIME_ERROR("bad argument #1 to 'output' (FILE* expected, got %s)",
+            lua_type_as_string(file.type));
+
+         new_output = file.as.userdata;
+    }
+
+    _output_handle = new_output;
+
+    return (lua_val_t){.type=LUA_USERDATA_FILE_PTR,.as.userdata=new_output};
+}
+lua_val_t builtin_close(vm_context_t *ctx,uint8_t num_args){
+    FILE* fp = stdout;
+    for(int i = num_args-1 ; i >= 1 ; ++i){
+        (void)stack_pop(ctx->stack);
+    }
+    if(num_args>0){
+        lua_val_t file = stack_pop(ctx->stack);
+        if(file.type != LUA_USERDATA_FILE_PTR)
+            RUNTIME_ERROR("bad argument #1 to 'close' (FILE* expected, got %s)",
+            lua_type_as_string(file.type));
+         fp = file.as.userdata;
+         if(fp == stdin || fp == stdout || fp == stderr)
+            RUNTIME_ERROR("cannot close standard file");
+    }
+    fclose(fp);
+    return (lua_val_t){.type=LUA_NIL};
+}
+
+lua_table_t* get_lib_io(){
+    lua_table_t* lib_io = malloc(sizeof(lua_table_t));
+
+    lua_table_init(lib_io);
+
+    lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="stdin"},
+    (lua_val_t){.type=LUA_USERDATA,.as.userdata=(void*)stdin});
+
+    lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="stdout"},
+    (lua_val_t){.type=LUA_USERDATA,.as.userdata=(void*)stdout});
+
+    lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="stderr"},
+    (lua_val_t){.type=LUA_USERDATA,.as.userdata=(void*)stderr});
+
+    lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="write"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_write}});
+
+    lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="read"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_read}});
+
+    lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="open"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_open}});
+
+    lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="input"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_input}});
+
+    lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="output"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_output}});
+
+    lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="open"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_open}});
+
+    lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="close"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_close}});
+
+    return lib_io;
+}
 
 lua_table_t* get_lib_math(){
     lua_table_t* lib_math = malloc(sizeof(lua_table_t));
@@ -550,6 +773,15 @@ void vm_run(vm_context_t *ctx){
         (lua_val_t){
             .type=LUA_TABLE,
             .as.tab=get_lib_math()
+        }
+    );
+
+    lua_table_add(
+        &_G,
+        (lua_val_t){.type=LUA_STRING,.as.str="io"},
+        (lua_val_t){
+            .type=LUA_TABLE,
+            .as.tab=get_lib_io()
         }
     );
 

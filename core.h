@@ -76,7 +76,9 @@ enum LUA_TYPE{
     LUA_INT,
     LUA_FLOAT,
     LUA_TABLE,
-    LUA_LAMBDA
+    LUA_LAMBDA,
+    LUA_USERDATA,
+    LUA_USERDATA_FILE_PTR
 };
 
 struct _lua_lambda_t{
@@ -97,6 +99,7 @@ struct _lua_val_t{
         double flt;
         lua_table_t* tab;
         lua_lambda_t lmb;
+        void* userdata;
     } as;
 };
 
