@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <math.h>
+#include <stdbool.h>
 
 #define RUNTIME_ERROR(...)               \
 do{                                      \
@@ -447,6 +448,10 @@ lua_val_t builtin_##func (vm_context_t *ctx, uint8_t num_args){ \
     lua_val_t val = stack_pop(ctx->stack); \
     if(!lua_val_is_number(val)) \
         RUNTIME_ERROR("bad argument #1 for '%s' (number expected, got %s)",#func,lua_type_as_string(val.type)); \
+    if(val.type == LUA_INT){ \
+        val.as.flt = val.as.integer; \
+        val.type=LUA_FLOAT; \
+    } \
     return (lua_val_t){.type=LUA_FLOAT,.as.flt=cfunc(val.as.flt)}; \
 }
 
