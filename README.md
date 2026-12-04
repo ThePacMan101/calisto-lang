@@ -38,7 +38,7 @@ $ lua calisto.lua teste.lua
 
 Existem algumas flags e um `--help`, porém nenhuma delas é relevante para essa entrega.
 
-Eu fiz a VM em C. Ela tem todas as features que eram prerequisitos para a entrega, e mais algumas (como loops, if-else, algumas funções da biblioteca padrão, etc)
+Eu fiz a VM em C. Ela tem todas as features que eram prerequisitos para a entrega, e mais algumas (como algumas funções da biblioteca padrão)
 
 O meu bytecode é ligeiramente diferente do pedido, e todas as especificações estão no final desse README.
 
