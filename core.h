@@ -23,6 +23,7 @@ if(!(x)){                        \
     X(NEG) X(LNOT) X(SIZE) X(BNOT) \
     X(DUP) X(POP) X(JMP) X(JMPTRUE) X(JMPFALSE) X(GETLOCAL) X(SETLOCAL) \
     X(GETGLOBAL) X(SETGLOBAL) X(SETTABLE) X(GETTABLE) X(CALL) \
+    X(RET) X(FUNCDEF) X(NEWLMB) \
     X(INVALID)
 #define GENERATE_ENUM(OP) OP,
 
@@ -68,6 +69,8 @@ struct _vm_context_t{
     const_table_t *ct;
     stack_t *stack;
     heap_t *heap;
+    uint32_t ic;
+    lua_table_t *_G;
 };
 enum LUA_TYPE{
     LUA_BOOL,
@@ -86,7 +89,7 @@ struct _lua_lambda_t{
     lua_val_t (*builtin)(vm_context_t*,uint8_t);
 
     bool is_builtin;
-    uint32_t stack_ptr;
+    uint32_t jmp_addr;
 };
 
 
@@ -131,4 +134,5 @@ struct _heap_t{
 int64_t double_to_bits(double f);
 double  bits_to_double(int64_t b);
 char* const_table_get(const_table_t *ct, uint32_t idx);
-void vm_run(vm_context_t *ctx);
+void init_globals(lua_table_t *_G);
+lua_val_t vm_run(vm_context_t *ctx);

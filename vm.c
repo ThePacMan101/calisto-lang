@@ -30,7 +30,7 @@ bool opcode_has_arg(enum OPCODE op){
         case NEWTABLE: case STRING: case JMP: case JMPTRUE:
         case JMPFALSE: case GETLOCAL: case SETLOCAL:
         case GETGLOBAL: case SETGLOBAL: case CALL:
-        case INT: case FLOAT:
+        case INT: case FLOAT: case FUNCDEF: case NEWLMB:
             return true;
         default:
             return false;
@@ -60,6 +60,7 @@ enum OPCODE get_opcode_from_str(char* str){
         case 'F': switch(str[1]){
             case 'A': return CMD_FALSE;
             case 'L': return FLOAT;
+            case 'U': return FUNCDEF;
         }
         case 'G': switch(str[1]){
             case 'T': return GT;
@@ -95,13 +96,20 @@ enum OPCODE get_opcode_from_str(char* str){
             case 'Q': return NEQ;
             case 'G': return NEG;
             case 'L': return NIL;
-            case 'W': return NEWTABLE;
+            case 'W': switch(str[3]){
+                case 'T': return NEWTABLE;
+                case 'L': return NEWLMB;
+            }
+
         }
         case 'P': switch(str[2]){
             case 'P': return POP;
             case 'W': return POW;
         }
-        case 'R': return RSHIFT;
+        case 'R': switch(str[1]){
+            case 'E': return RET;
+            case 'S': return RSHIFT;
+        }
         case 'S': switch(str[1]){
             case 'I': return SIZE;
             case 'T': return STRING;
@@ -289,7 +297,14 @@ int main(int argc,char* argv[]){
     vm_context_t context;
     context.is = &instruction_list;
     context.ct = &const_table;
-
+    stack_t stack = {.base=0};
+    context.stack = &stack;
+    heap_t heap;
+    context.heap = &heap;
+    context.ic = 0;
+    lua_table_t _G;
+    init_globals(&_G);
+    context._G = &_G;
     vm_run(&context);
 
     const_table_free(&const_table);

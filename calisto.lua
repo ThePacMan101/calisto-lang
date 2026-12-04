@@ -2083,7 +2083,7 @@ Generator.init = function()
 
     --      foo = function(x) return x+20 end
     --      foo(1)
-    --      LMB 2         | [function@2]
+    --      NEWLMB 2      | [function@2]
     --      JMP 6         | [function@2]
     --    -- def of foo     [1]
     --      FUNCDEF 1     | [1]
@@ -2103,7 +2103,7 @@ Generator.init = function()
     --          return x+y+N
     --      end
     --      foo(20,30,40,50,60)
-    --      LMB 2         | [function@2]
+    --      NEWLMB 2      | [function@2]
     --      JMP 9         | [function@2]
     --    -- def of foo     [20,30,40,50,60]
     --      FUNCDEF 2     | [20,30]
@@ -2519,7 +2519,7 @@ Generator.gen_stmt = function(node,env)
     elseif node.tag == "ReturnStmt" then
         -- TODO
         -- Generator.new("INVALID","RETURNSTATEMENT")
-        Generator.gen_expr(value)
+        Generator.gen_expr(node.value,env)
         Generator.new("RET")
     elseif node.tag == "ForStmt" then
         -- for i=fst,lst,inc do

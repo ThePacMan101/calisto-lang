@@ -162,7 +162,7 @@ bool lua_val_eq(lua_val_t x,lua_val_t y){
             if(x.as.lmb.is_builtin){
                 return x.as.lmb.builtin == y.as.lmb.builtin;
             }else{
-                return x.as.lmb.stack_ptr == y.as.lmb.stack_ptr;
+                return x.as.lmb.jmp_addr == y.as.lmb.jmp_addr;
             }
         case LUA_STRING:
             return !strcmp(x.as.str,y.as.str);
@@ -257,7 +257,7 @@ uint64_t hash(lua_val_t val){
                 x ^= x >> 27; x *= 0x94d049bb133111ebULL;
                 return x ^ (x >> 63);
             }else{
-                x = val.as.lmb.stack_ptr; // use the JMP address
+                x = val.as.lmb.jmp_addr; // use the JMP address
                 x ^= x >> 30; x *= 0xbf58476d1ce4e5b1ULL;
                 x ^= x >> 27; x *= 0x94d049bb133111ebULL;
                 return x ^ (x >> 63);
@@ -878,20 +878,10 @@ lua_table_t* get_lib_string(){
     return lib_string;
 }
 
-void vm_run(vm_context_t *ctx){
-    stack_t stack = {.base=0};
-    heap_t heap;
-    ctx->stack = &stack;
-    ctx->heap  = &heap;
-    uint64_t ic = 0;
-
-
-    // global table
-    lua_table_t _G;
-    lua_table_init(&_G);
-
+void init_globals(lua_table_t *_G){
+    lua_table_init(_G);
     lua_table_add(
-        &_G,
+        _G,
         (lua_val_t){.type=LUA_STRING,.as.str="print"},
         (lua_val_t){
             .type=LUA_LAMBDA,
@@ -900,7 +890,7 @@ void vm_run(vm_context_t *ctx){
     );
 
     lua_table_add(
-        &_G,
+        _G,
         (lua_val_t){.type=LUA_STRING,.as.str="math"},
         (lua_val_t){
             .type=LUA_TABLE,
@@ -909,7 +899,7 @@ void vm_run(vm_context_t *ctx){
     );
 
     lua_table_add(
-        &_G,
+        _G,
         (lua_val_t){.type=LUA_STRING,.as.str="io"},
         (lua_val_t){
             .type=LUA_TABLE,
@@ -918,7 +908,7 @@ void vm_run(vm_context_t *ctx){
     );
 
     lua_table_add(
-        &_G,
+        _G,
         (lua_val_t){.type=LUA_STRING,.as.str="string"},
         (lua_val_t){
             .type=LUA_TABLE,
@@ -927,7 +917,7 @@ void vm_run(vm_context_t *ctx){
     );
 
     lua_table_add(
-        &_G,
+        _G,
         (lua_val_t){.type=LUA_STRING,.as.str="type"},
         (lua_val_t){
             .type=LUA_LAMBDA,
@@ -937,40 +927,42 @@ void vm_run(vm_context_t *ctx){
 
 
     lua_table_add(
-        &_G,
+        _G,
         (lua_val_t){.type=LUA_STRING,.as.str="_G"},
         (lua_val_t){
             .type=LUA_TABLE,
-            .as.tab=&_G
+            .as.tab=_G
         }
     );
+}
 
-    while(ic < ctx->is->size){
-        instruction_t inst = ctx->is->data[ic];
+lua_val_t vm_run(vm_context_t *ctx){
+    while(ctx->ic < ctx->is->size){
+        instruction_t inst = ctx->is->data[ctx->ic];
         switch(inst.op){
             case INT:{
                 lua_val_t val = {.type=LUA_INT};
                 val.as.integer = inst.arg;
-                stack_push(&stack,val);
+                stack_push(ctx->stack,val);
                 break;
             }
             break;
             case FLOAT:{
                 lua_val_t val = {.type=LUA_FLOAT};
                 val.as.flt = bits_to_double(inst.arg);
-                stack_push(&stack,val);
+                stack_push(ctx->stack,val);
                 break;
             }
             break;
             case STRING:{
                 lua_val_t val = {.type=LUA_STRING};
                 val.as.str = const_table_get(ctx->ct,inst.arg);
-                stack_push(&stack,val);
+                stack_push(ctx->stack,val);
             }
             break;
             case NIL:{
                 lua_val_t val = {.type=LUA_NIL};
-                stack_push(&stack,val);
+                stack_push(ctx->stack,val);
             }
             break;
             case NEWTABLE:{
@@ -988,45 +980,45 @@ void vm_run(vm_context_t *ctx){
                 lua_table_init(val.as.tab);
                 // TODO deallocate this later in the GC
                 for(int _ = 0 ; _ < inst.arg ; ++_){
-                    lua_val_t v = stack_pop(&stack);
-                    lua_val_t k = stack_pop(&stack);
+                    lua_val_t v = stack_pop(ctx->stack);
+                    lua_val_t k = stack_pop(ctx->stack);
                     lua_table_add(val.as.tab,k,v);
                 }
-                stack_push(&stack,val);
+                stack_push(ctx->stack,val);
             }
             break;
             case CMD_TRUE:{
                 lua_val_t val = {.type=LUA_BOOL};
                 val.as.boolean = true;
-                stack_push(&stack,val);
+                stack_push(ctx->stack,val);
             }
             break;
             case CMD_FALSE:{
                 lua_val_t val = {.type=LUA_BOOL};
                 val.as.boolean = false;
-                stack_push(&stack,val);
+                stack_push(ctx->stack,val);
             }
             break;
             case ADD:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
 
                 if(val1.type == LUA_INT && val2.type == LUA_INT){
                     lua_val_t val3 = {.type=LUA_INT};
                     val3.as.integer = val1.as.integer + val2.as.integer;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else if(val1.type == LUA_INT && val2.type == LUA_FLOAT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = val1.as.integer + val2.as.flt;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else if(val1.type == LUA_FLOAT && val2.type == LUA_INT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = val1.as.flt + val2.as.integer;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else if(val1.type == LUA_FLOAT && val2.type == LUA_FLOAT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = val1.as.flt + val2.as.flt;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else{
                     char* wrong_type;
                     if(val1.type == LUA_INT || val1.type == LUA_FLOAT){
@@ -1039,25 +1031,25 @@ void vm_run(vm_context_t *ctx){
             }
             break;
             case SUB:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
 
                 if(val1.type == LUA_INT && val2.type == LUA_INT){
                     lua_val_t val3 = {.type=LUA_INT};
                     val3.as.integer = val1.as.integer - val2.as.integer;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else if(val1.type == LUA_INT && val2.type == LUA_FLOAT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = val1.as.integer - val2.as.flt;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else if(val1.type == LUA_FLOAT && val2.type == LUA_INT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = val1.as.flt - val2.as.integer;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else if(val1.type == LUA_FLOAT && val2.type == LUA_FLOAT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = val1.as.flt - val2.as.flt;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else{
                     char* wrong_type;
                     if(val1.type == LUA_INT || val1.type == LUA_FLOAT){
@@ -1070,25 +1062,25 @@ void vm_run(vm_context_t *ctx){
             }
             break;
             case MUL:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
 
                 if(val1.type == LUA_INT && val2.type == LUA_INT){
                     lua_val_t val3 = {.type=LUA_INT};
                     val3.as.integer = val1.as.integer * val2.as.integer;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else if(val1.type == LUA_INT && val2.type == LUA_FLOAT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = val1.as.integer * val2.as.flt;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else if(val1.type == LUA_FLOAT && val2.type == LUA_INT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = val1.as.flt * val2.as.integer;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else if(val1.type == LUA_FLOAT && val2.type == LUA_FLOAT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = val1.as.flt * val2.as.flt;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else{
                     char* wrong_type;
                     if(val1.type == LUA_INT || val1.type == LUA_FLOAT){
@@ -1101,25 +1093,25 @@ void vm_run(vm_context_t *ctx){
             }
             break;
             case DIV:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
 
                 if(val1.type == LUA_INT && val2.type == LUA_INT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = val1.as.integer / (double) val2.as.integer;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else if(val1.type == LUA_INT && val2.type == LUA_FLOAT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = val1.as.integer / val2.as.flt;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else if(val1.type == LUA_FLOAT && val2.type == LUA_INT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = val1.as.flt / val2.as.integer;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else if(val1.type == LUA_FLOAT && val2.type == LUA_FLOAT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = val1.as.flt / val2.as.flt;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else{
                     char* wrong_type;
                     if(lua_val_is_number(val1)){
@@ -1132,8 +1124,8 @@ void vm_run(vm_context_t *ctx){
             }
             break;
             case DIVINT:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
 
                 if(val2.type == LUA_INT && val2.as.integer == 0)
                     RUNTIME_ERROR("attempt to divide by zero");
@@ -1141,19 +1133,19 @@ void vm_run(vm_context_t *ctx){
                 if(val1.type == LUA_INT && val2.type == LUA_INT){
                     lua_val_t val3 = {.type=LUA_INT};
                     val3.as.integer = floor(val1.as.integer / (double) val2.as.integer);
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else if(val1.type == LUA_INT && val2.type == LUA_FLOAT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = floor(val1.as.integer / val2.as.flt);
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else if(val1.type == LUA_FLOAT && val2.type == LUA_INT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = floor(val1.as.flt / val2.as.integer);
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else if(val1.type == LUA_FLOAT && val2.type == LUA_FLOAT){
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = floor(val1.as.flt / val2.as.flt);
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else{
                     char* wrong_type;
                     if(lua_val_is_number(val1)){
@@ -1166,8 +1158,8 @@ void vm_run(vm_context_t *ctx){
             }
             break;
             case POW:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 double aux;
                 if(val1.type == LUA_INT && val2.type == LUA_INT){
                     aux = pow(val1.as.integer,val2.as.integer);
@@ -1188,12 +1180,12 @@ void vm_run(vm_context_t *ctx){
                 }
                 lua_val_t val3 = {.type=LUA_FLOAT};
                 val3.as.flt = aux;
-                stack_push(&stack,val3);
+                stack_push(ctx->stack,val3);
             }
             break;
             case MOD:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
 
                 if(val1.type == LUA_INT
                 && (    (val2.type == LUA_INT && val2.as.integer == 0)
@@ -1228,17 +1220,17 @@ void vm_run(vm_context_t *ctx){
                 if(aux == (int64_t) aux){
                     lua_val_t val3 = {.type=LUA_INT};
                     val3.as.integer = aux;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }else{
                     lua_val_t val3 = {.type=LUA_FLOAT};
                     val3.as.flt = aux;
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                 }
             }
             break;
             case BAND:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 int64_t aux;
                 if(!(lua_val_is_integral(val1) && lua_val_is_integral(val2)))
                     RUNTIME_ERROR("number has no integer representation");
@@ -1262,12 +1254,12 @@ void vm_run(vm_context_t *ctx){
                 }
                 lua_val_t val3 = {.type=LUA_INT};
                 val3.as.integer = aux;
-                stack_push(&stack,val3);
+                stack_push(ctx->stack,val3);
             }
             break;
             case XOR:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 int64_t aux;
                 if(!(lua_val_is_integral(val1) && lua_val_is_integral(val2)))
                     RUNTIME_ERROR("number has no integer representation");
@@ -1291,12 +1283,12 @@ void vm_run(vm_context_t *ctx){
                 }
                 lua_val_t val3 = {.type=LUA_INT};
                 val3.as.integer = aux;
-                stack_push(&stack,val3);
+                stack_push(ctx->stack,val3);
             }
             break;
             case BOR:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 int64_t aux;
                 if(!(lua_val_is_integral(val1) && lua_val_is_integral(val2)))
                     RUNTIME_ERROR("number has no integer representation");
@@ -1320,12 +1312,12 @@ void vm_run(vm_context_t *ctx){
                 }
                 lua_val_t val3 = {.type=LUA_INT};
                 val3.as.integer = aux;
-                stack_push(&stack,val3);
+                stack_push(ctx->stack,val3);
             }
             break;
             case RSHIFT:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 int64_t aux;
                 if(!(lua_val_is_integral(val1) && lua_val_is_integral(val2)))
                     RUNTIME_ERROR("number has no integer representation");
@@ -1349,12 +1341,12 @@ void vm_run(vm_context_t *ctx){
                 }
                 lua_val_t val3 = {.type=LUA_INT};
                 val3.as.integer = aux;
-                stack_push(&stack,val3);
+                stack_push(ctx->stack,val3);
             }
             break;
             case LSHIFT:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 int64_t aux;
                 if(!(lua_val_is_integral(val1) && lua_val_is_integral(val2)))
                     RUNTIME_ERROR("number has no integer representation");
@@ -1378,12 +1370,12 @@ void vm_run(vm_context_t *ctx){
                 }
                 lua_val_t val3 = {.type=LUA_INT};
                 val3.as.integer = aux;
-                stack_push(&stack,val3);
+                stack_push(ctx->stack,val3);
             }
             break;
             case CAT:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 char b1[64], b2[64];
                 char* s1 = cat_operand(val1, b1);
                 char* s2 = cat_operand(val2, b2);
@@ -1395,17 +1387,17 @@ void vm_run(vm_context_t *ctx){
 
                 lua_val_t val3 = {.type = LUA_STRING};
                 val3.as.str = out;
-                stack_push(&stack, val3);
+                stack_push(ctx->stack, val3);
             }
             break;
             case LT:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 if(val1.type == val2.type && val1.type == LUA_STRING){
                     int cmp = strcmp(val1.as.str,val2.as.str);
                     lua_val_t val3 = {.type=LUA_BOOL};
                     val3.as.boolean = (cmp < 0);
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                     break;
                 }
 
@@ -1424,17 +1416,17 @@ void vm_run(vm_context_t *ctx){
                         lua_type_as_string(val2.type)
                     );
                 }
-                stack_push(&stack,val3);
+                stack_push(ctx->stack,val3);
             }
             break;
             case LEQ:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 if(val1.type == val2.type && val1.type == LUA_STRING){
                     int cmp = strcmp(val1.as.str,val2.as.str);
                     lua_val_t val3 = {.type=LUA_BOOL};
                     val3.as.boolean = (cmp <= 0);
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                     break;
                 }
 
@@ -1453,17 +1445,17 @@ void vm_run(vm_context_t *ctx){
                         lua_type_as_string(val2.type)
                     );
                 }
-                stack_push(&stack,val3);
+                stack_push(ctx->stack,val3);
             }
             break;
             case GT:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 if(val1.type == val2.type && val1.type == LUA_STRING){
                     int cmp = strcmp(val1.as.str,val2.as.str);
                     lua_val_t val3 = {.type=LUA_BOOL};
                     val3.as.boolean = (cmp > 0);
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                     break;
                 }
 
@@ -1482,17 +1474,17 @@ void vm_run(vm_context_t *ctx){
                         lua_type_as_string(val2.type)
                     );
                 }
-                stack_push(&stack,val3);
+                stack_push(ctx->stack,val3);
             }
             break;
             case GEQ:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 if(val1.type == val2.type && val1.type == LUA_STRING){
                     int cmp = strcmp(val1.as.str,val2.as.str);
                     lua_val_t val3 = {.type=LUA_BOOL};
                     val3.as.boolean = (cmp >= 0);
-                    stack_push(&stack,val3);
+                    stack_push(ctx->stack,val3);
                     break;
                 }
 
@@ -1511,27 +1503,27 @@ void vm_run(vm_context_t *ctx){
                         lua_type_as_string(val2.type)
                     );
                 }
-                stack_push(&stack,val3);
+                stack_push(ctx->stack,val3);
             }
             break;
             case EQ:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 lua_val_t val3 = {.type=LUA_BOOL};
                 val3.as.boolean = lua_val_eq(val1,val2);
-                stack_push(&stack,val3);
+                stack_push(ctx->stack,val3);
             }
             break;
             case NEQ:{
-                lua_val_t val2 = stack_pop(&stack);
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val2 = stack_pop(ctx->stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 lua_val_t val3 = {.type=LUA_BOOL};
                 val3.as.boolean = !lua_val_eq(val1,val2);
-                stack_push(&stack,val3);
+                stack_push(ctx->stack,val3);
             }
             break;
             case NEG:{
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 lua_val_t val2 = {.type=val1.type};
                 switch(val1.type){
                     case LUA_INT:
@@ -1545,18 +1537,18 @@ void vm_run(vm_context_t *ctx){
                             lua_type_as_string(val1.type)
                         );
                 }
-                stack_push(&stack,val2);
+                stack_push(ctx->stack,val2);
             }
             break;
             case LNOT:{
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 lua_val_t val2 = {.type=LUA_BOOL};
                 val2.as.boolean = !lua_val_is_truthy(val1);
-                stack_push(&stack,val2);
+                stack_push(ctx->stack,val2);
             }
             break;
             case SIZE:{
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 lua_val_t val2 = {.type=LUA_INT};
                 switch(val1.type){
                     case LUA_STRING:
@@ -1571,65 +1563,65 @@ void vm_run(vm_context_t *ctx){
                             lua_type_as_string(val1.type)
                         );
                 }
-                stack_push(&stack,val2);
+                stack_push(ctx->stack,val2);
             }
             break;
             case BNOT:{
-                lua_val_t val1 = stack_pop(&stack);
+                lua_val_t val1 = stack_pop(ctx->stack);
                 lua_val_t val2 = lua_val_get_integer_representation(val1);
                 val2.as.integer = ~val2.as.integer;
-                stack_push(&stack,val2);
+                stack_push(ctx->stack,val2);
             }
             break;
             case DUP:
-                stack_dup(&stack);
+                stack_dup(ctx->stack);
             break;
             case POP:
-                (void) stack_pop(&stack);
+                (void) stack_pop(ctx->stack);
             break;
             case JMP:
-                ic = ic + inst.arg - 1;
+                ctx->ic = ctx->ic + inst.arg - 1;
             break;
             case JMPTRUE:{
-                lua_val_t val = stack_pop(&stack);
+                lua_val_t val = stack_pop(ctx->stack);
                 if(lua_val_is_truthy(val)){
-                    ic = ic + inst.arg - 1;
+                    ctx->ic = ctx->ic + inst.arg - 1;
                 }
             }
             break;
             case JMPFALSE:{
-                lua_val_t val = stack_pop(&stack);
+                lua_val_t val = stack_pop(ctx->stack);
                 if(!lua_val_is_truthy(val)){
-                    ic = ic + inst.arg - 1;
+                    ctx->ic = ctx->ic + inst.arg - 1;
                 }
             }
             break;
             case GETLOCAL:{
-                lua_val_t val = stack_get_at(&stack,inst.arg);
-                stack_push(&stack,val);
+                lua_val_t val = stack_get_at(ctx->stack,inst.arg);
+                stack_push(ctx->stack,val);
             }
             break;
             case SETLOCAL:{
-                lua_val_t val = stack_pop(&stack);
-                stack_set_at(&stack,inst.arg,val);
+                lua_val_t val = stack_pop(ctx->stack);
+                stack_set_at(ctx->stack,inst.arg,val);
             }
             break;
             case GETGLOBAL:{
                 char* name = const_table_get(ctx->ct,inst.arg);
-                lua_val_t val = lua_table_get(&_G,(lua_val_t){.type=LUA_STRING,.as.str=name});
-                stack_push(&stack,val);
+                lua_val_t val = lua_table_get(ctx->_G,(lua_val_t){.type=LUA_STRING,.as.str=name});
+                stack_push(ctx->stack,val);
             }
             break;
             case SETGLOBAL:{
                 char* name = const_table_get(ctx->ct,inst.arg);
-                lua_val_t val = stack_pop(&stack);
-                lua_table_add(&_G,(lua_val_t){.type=LUA_STRING,.as.str=name},val);
+                lua_val_t val = stack_pop(ctx->stack);
+                lua_table_add(ctx->_G,(lua_val_t){.type=LUA_STRING,.as.str=name},val);
             }
             break;
             case SETTABLE:{
-                lua_val_t idx = stack_pop(&stack);
-                lua_val_t tab = stack_pop(&stack);
-                lua_val_t val = stack_pop(&stack);
+                lua_val_t idx = stack_pop(ctx->stack);
+                lua_val_t tab = stack_pop(ctx->stack);
+                lua_val_t val = stack_pop(ctx->stack);
                 if(tab.type != LUA_TABLE)
                     RUNTIME_ERROR("attempt to index a %s value",
                     lua_type_as_string(tab.type));
@@ -1637,42 +1629,97 @@ void vm_run(vm_context_t *ctx){
             }
             break;
             case GETTABLE:{
-                lua_val_t idx = stack_pop(&stack);
-                lua_val_t tab = stack_pop(&stack);
+                lua_val_t idx = stack_pop(ctx->stack);
+                lua_val_t tab = stack_pop(ctx->stack);
                 if(tab.type != LUA_TABLE)
                     RUNTIME_ERROR("attempt to index a %s value",
                     lua_type_as_string(tab.type));
                 lua_val_t val = lua_table_get(tab.as.tab,idx);
-                stack_push(&stack,val);
+                stack_push(ctx->stack,val);
             }
             break;
             case CALL:{
-                lua_val_t func = stack_pop(&stack);
+                lua_val_t func = stack_pop(ctx->stack);
                 if(func.type != LUA_LAMBDA)
                     RUNTIME_ERROR("attempt to call a %s value",
                     lua_type_as_string(func.type));
 
-                if(! func.as.lmb.is_builtin){
-                    RUNTIME_ERROR("non builtin functions not supported");
-                }
-                else{
+                if(func.as.lmb.is_builtin){
                     lua_val_t retval = func.as.lmb.builtin(ctx,inst.arg);
-                    stack_push(&stack,retval);
+                    stack_push(ctx->stack,retval);
+                }else{
+                    // TODO closures
+                    // RUNTIME_ERROR("non builtin functions not supported");
+                    stack_t *new_stack = malloc(sizeof(stack_t));
+                    new_stack->base = 0;
+                    stack_t *old_stack = ctx->stack;
+                    uint64_t old_ic    = ctx->ic;
+                    ctx->stack = new_stack;
+                    ctx->ic = func.as.lmb.jmp_addr;
+
+                    // moves args to the new stack
+                    for(int i = 0 ; i < inst.arg ; ++i){
+                        lua_val_t arg = old_stack->data[old_stack->base - inst.arg + i];
+                        stack_push(new_stack,arg);
+                    }
+                    for(int i = 0 ; i < inst.arg ; ++i){
+                        stack_pop(old_stack);
+                    }
+
+                    lua_val_t retval = vm_run(ctx);
+                    free(new_stack);
+                    ctx->ic = old_ic;
+                    ctx->stack = old_stack;
+                    stack_push(ctx->stack,retval);
                 }
 
             }
             break;
+            case RET:{
+                if(ctx->stack->base < 1)
+                    // this should never happen!
+                    RUNTIME_ERROR("bad binary format "
+                    "(either corrupted chunk or non-implemented feature)\n"
+                    "non implemented features are:\n"
+                    // "\t* function definitions\n"
+                    // "\t* return statements\n"
+                    "\t* multiple return values\n"
+                    "\t* most stdlib functions\n");
 
+                return ctx->stack->data[ctx->stack->base-1];
+            }
+            break;
+            case FUNCDEF:{
+                if((uint64_t)inst.arg > ctx->stack->base){
+                    uint64_t n_of_missing_args = inst.arg - ctx->stack->base;
+                    for(uint64_t i = 0 ; i < n_of_missing_args ; ++i)
+                        stack_push(ctx->stack,(lua_val_t){.type=LUA_NIL});
+                }else if((uint64_t)inst.arg > ctx->stack->base){
+                    uint64_t n_of_extra_args = ctx->stack->base - inst.arg;
+                    for(uint64_t i = 0 ; i < n_of_extra_args ; ++i)
+                        stack_pop(ctx->stack);
+                }
+            }
+            break;
+            case NEWLMB:{
+                lua_val_t func = {
+                    .type=LUA_LAMBDA,
+                    .as.lmb.is_builtin=false,
+                    .as.lmb.jmp_addr = inst.arg
+                };
+                stack_push(ctx->stack,func);
+            }
+            break;
             case INVALID: default:
                 RUNTIME_ERROR("bad binary format "
                 "(either corrupted chunk or non-implemented feature)\n"
                 "non implemented features are:\n"
-                "\t* function definitions\n"
-                "\t* return statements\n"
+                // "\t* function definitions\n"
+                // "\t* return statements\n"
                 "\t* multiple return values\n"
                 "\t* most stdlib functions\n");
         }
-        ic++;
+        ctx->ic++;
     }
-    return;
+    return (lua_val_t){.type=LUA_NIL};
 }
