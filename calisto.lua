@@ -2069,7 +2069,7 @@ Generator.init = function()
     -- FUNCDEF
     --      Gets an integer n as an argument. Corrects the
     --      stacksize to match n.
-    -- NEMLMB
+    -- NEWLMB
     --      Gets an integer n as an argument. Pushes a function
     --      onto the stack, the function definition starts at
     --      the n-th opcode.
@@ -2159,8 +2159,6 @@ Generator.init = function()
     --      CALL 1       | [20,60,nil]
     --      POP          | [20,60]
 
-
-    -- [...]
 end
 Generator.error = function(err_msg)
     print("[ERROR]: "..err_msg)
