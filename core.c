@@ -1694,7 +1694,7 @@ lua_val_t vm_run(vm_context_t *ctx){
                     uint64_t n_of_missing_args = inst.arg - ctx->stack->base;
                     for(uint64_t i = 0 ; i < n_of_missing_args ; ++i)
                         stack_push(ctx->stack,(lua_val_t){.type=LUA_NIL});
-                }else if((uint64_t)inst.arg > ctx->stack->base){
+                }else if((uint64_t)inst.arg < ctx->stack->base){
                     uint64_t n_of_extra_args = ctx->stack->base - inst.arg;
                     for(uint64_t i = 0 ; i < n_of_extra_args ; ++i)
                         stack_pop(ctx->stack);
