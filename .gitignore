@@ -7,4 +7,5 @@ entrega4/**
 entrega5/**
 entrega6/**
 **/**.o
+bin/**.o
 vm

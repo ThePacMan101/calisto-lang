@@ -5,6 +5,8 @@
 #include <string.h>
 #include <math.h>
 #include <stdbool.h>
+#include <ctype.h>
+#include <errno.h>
 
 #define RUNTIME_ERROR(...)               \
 do{                                      \
@@ -34,6 +36,47 @@ void stack_push(stack_t *stack, lua_val_t val);
 lua_val_t stack_get_at(stack_t* stack,uint64_t idx);
 void stack_set_at(stack_t* stack,uint64_t idx,lua_val_t val);
 lua_val_t stack_pop(stack_t *stack);
+lua_val_t number_to_string(lua_val_t num);
+lua_val_t string_to_number(lua_val_t str);
+
+lua_val_t number_to_string(lua_val_t num){
+    switch(num.type){
+        case LUA_STRING:{
+            return num;
+        }
+        case LUA_INT:{
+            char* buff = calloc(32,sizeof(char));
+            snprintf(buff,32,"%ld",num.as.integer);
+            return (lua_val_t){.type=LUA_STRING,.as.str=buff};
+        }
+        case LUA_FLOAT:{
+            char* buff = calloc(32,sizeof(char));
+            snprintf(buff,32,"%.17g",num.as.flt);
+            return (lua_val_t){.type=LUA_STRING,.as.str=buff};
+        }
+        default:
+            return (lua_val_t){.type=LUA_NIL};
+    }
+    return (lua_val_t){.type=LUA_NIL}; // unreachable
+}
+lua_val_t string_to_number(lua_val_t str){
+    if(str.type == LUA_INT || str.type == LUA_FLOAT)
+        return str;
+    if(str.type!= LUA_STRING)
+        return (lua_val_t){.type=LUA_NIL};
+
+    char *endptr;
+    errno = 0;
+    double d = strtod(str.as.str,&endptr);
+    if(errno) return(lua_val_t){.type=LUA_NIL};
+    while(isspace(*endptr)) endptr++;
+    if(*endptr != '\0') return (lua_val_t){.type=LUA_NIL};
+
+    if(d == (int64_t) d)
+        return (lua_val_t){.type=LUA_INT,.as.integer=d};
+    else
+        return (lua_val_t){.type=LUA_FLOAT,.as.flt=d};
+}
 
 lua_val_t lua_val_get_integer_representation(lua_val_t val){
     switch(val.type){
@@ -746,6 +789,95 @@ lua_table_t* get_lib_math(){
     return lib_math;
 }
 
+lua_val_t builtin_len(vm_context_t*ctx,uint8_t num_args){
+    lua_val_t *args = calloc(num_args,sizeof(lua_val_t));
+    for(int i = num_args-1 ; i >= 0 ; --i)
+        args[i] = stack_pop(ctx->stack);
+    if(num_args == 0)
+        RUNTIME_ERROR("bad argument #1 to 'len' (string expected, got no value)");
+    lua_val_t val = args[0];
+    free(args);
+    switch(val.type){
+        case LUA_STRING:
+            return (lua_val_t){.type=LUA_INT,.as.integer=strlen(val.as.str)};
+        case LUA_FLOAT:{
+            char *buff = calloc(32,sizeof(char));
+            snprintf(buff,32,"%.17g",val.as.flt);
+            return (lua_val_t){.type=LUA_INT,.as.integer=strlen(buff)};
+        }
+        case LUA_INT:{
+            char *buff = calloc(32,sizeof(char));
+            snprintf(buff,32,"%ld",val.as.integer);
+            return (lua_val_t){.type=LUA_INT,.as.integer=strlen(buff)};
+        }
+        default:
+            RUNTIME_ERROR("bad argument #1 to 'len' (string expected, got %s)",
+            lua_type_as_string(val.type));
+    }
+}
+
+lua_val_t builtin_sub(vm_context_t *ctx,uint8_t num_args){
+    lua_val_t *args = calloc(num_args,sizeof(lua_val_t));
+    for(int i = num_args-1 ; i >= 0 ; --i)
+        args[i] = stack_pop(ctx->stack);
+    if(num_args < 1){
+        RUNTIME_ERROR("bad argument #1 to 'sub' (string expected, got no value)");
+    }else if(num_args < 2){
+        RUNTIME_ERROR("bad argument #1 to 'sub' (string expected, got %s)",
+        lua_type_as_string(args[0].type));
+    }
+    lua_val_t s = args[0];
+    if(lua_val_is_number(s)) s = number_to_string(s);
+    int len = strlen(s.as.str);
+    lua_val_t i = args[1];
+    i = string_to_number(i);
+    if(i.type!= LUA_INT)
+        RUNTIME_ERROR("bad argument #2 to 'sub' (integer expected, got %s)",
+        lua_type_as_string(i.type));
+    lua_val_t j = (num_args>=3)? string_to_number(args[2])
+                               : (lua_val_t){.type=LUA_INT,.as.integer=len};
+
+    free(args);
+
+    if(i.type!= LUA_INT)
+        RUNTIME_ERROR("bad argument #3 to 'sub' (integer expected, got %s)",
+        lua_type_as_string(j.type));
+
+    if(i.as.integer < 1 ) i.as.integer = 1;
+    if(j.as.integer > len) j.as.integer = len;
+
+    if(i.as.integer > j.as.integer) return (lua_val_t){.type=LUA_STRING,.as.str=""};
+
+    char* buff  = malloc(j.as.integer-i.as.integer+1L);
+
+    strcpy(buff,s.as.str+(i.as.integer-1));
+    buff[j.as.integer - i.as.integer + 1] = '\0';
+
+    return (lua_val_t){.type=LUA_STRING,.as.str=buff};
+}
+
+lua_table_t* get_lib_string(){
+    lua_table_t *lib_string = malloc(sizeof(lua_table_t));
+    lua_table_init(lib_string);
+
+    lua_table_add(lib_string,(lua_val_t){.type=LUA_STRING,.as.str="len"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_len}});
+
+    lua_table_add(lib_string,(lua_val_t){.type=LUA_STRING,.as.str="sub"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_sub}});
+
+//     lua_table_add(lib_string,(lua_val_t){.type=LUA_STRING,.as.str="lower"},
+//     (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_lower}});
+//
+//     lua_table_add(lib_string,(lua_val_t){.type=LUA_STRING,.as.str="upper"},
+//     (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_upper}});
+//
+//     lua_table_add(lib_string,(lua_val_t){.type=LUA_STRING,.as.str="rep"},
+//     (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_rep}});
+
+    return lib_string;
+}
+
 void vm_run(vm_context_t *ctx){
     stack_t stack = {.base=0};
     heap_t heap;
@@ -787,12 +919,22 @@ void vm_run(vm_context_t *ctx){
 
     lua_table_add(
         &_G,
+        (lua_val_t){.type=LUA_STRING,.as.str="string"},
+        (lua_val_t){
+            .type=LUA_TABLE,
+            .as.tab=get_lib_string()
+        }
+    );
+
+    lua_table_add(
+        &_G,
         (lua_val_t){.type=LUA_STRING,.as.str="type"},
         (lua_val_t){
             .type=LUA_LAMBDA,
             .as.lmb=(lua_lambda_t){.builtin=builtin_type,.is_builtin=true}
         }
     );
+
 
     lua_table_add(
         &_G,

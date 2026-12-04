@@ -13,7 +13,7 @@ compiler_config = {
     lexer_error_msgs = true,
     parser_error_msgs = true,
     lexer_quiet  = true,
-    generator_quiet = true,
+    generator_quiet = false,
     parser_quiet  = true,
     eval_expression  = false
 }
