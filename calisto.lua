@@ -2058,13 +2058,107 @@ Generator.init = function()
     -- 		Gets an integer n as an argument. Pops a function
     -- 		from the stack, then pops n arguments from the stack.
     -- 		Calls the function with those arguments in order
-    -- 		and pushes the return value onto the stack
+    -- 		and pushes the return value onto the stack.
+    --      If the function is not builtin, it allocates
+    --      a new stack to call the function with the arguments on it.
+    --      It, then, jumps to the address of the nonbuiltin function called
+    -- RET
+    --      Returns the value at the top of the stack and
+    --      moves the stack pointer back to the caller of
+    --      the function.
+    -- FUNCDEF
+    --      Gets an integer n as an argument. Corrects the
+    --      stacksize to match n.
+    -- NEMLMB
+    --      Gets an integer n as an argument. Pushes a function
+    --      onto the stack, the function definition starts at
+    --      the n-th opcode.
     -- 		print(1,2,3)
     -- 		INT 1        | [1]
     -- 		INT 2        | [1,2]
     -- 		INT 3        | [1,2,3]
-    -- 		GETGLOBAL 1  | [1,2,3,print]
-    -- 		CALL 3       | [retval]
+    -- 		GETGLOBAL 1  | [1,2,3,function@print]
+    -- 		CALL 3       | [nil]
+    --      POP          | []
+
+    --      foo = function(x) return x+20 end
+    --      foo(1)
+    --      LMB 2         | [function@2]
+    --      JMP 6         | [function@2]
+    --    -- def of foo     [1]
+    --      FUNCDEF 1     | [1]
+    --      GETLOCAL 0    | [1,1]
+    --      INT 20        | [1,1,20]
+    --      ADD           | [1,21]
+    --      RET           | [1,21]
+    --
+    --      SETGLOBAL 0   | []
+    --      INT 1         | [1]
+    --      GETGLOBAL 0   | [function@2]
+    --      CALL 1        | [21]
+    --      POP           | []
+
+    --      foo = function(x,y)
+    --          local N = 15
+    --          return x+y+N
+    --      end
+    --      foo(20,30,40,50,60)
+    --      LMB 2         | [function@2]
+    --      JMP 9         | [function@2]
+    --    -- def of foo     [20,30,40,50,60]
+    --      FUNCDEF 2     | [20,30]
+    --      INT 15        | [20,30,15]
+    --      GETLOCAL 0    | [20,30,15,20]
+    --      GETLOCAL 1    | [20,30,15,20,30]
+    --      ADD           | [20,30,15,50]
+    --      GETLOCAL 2    | [20,30,15,50,15]
+    --      ADD           | [20,30,15,65]
+    --      RET           | [20,30,15,65]
+    --
+    --      SETGLOBAL 0   | []
+    --      INT 20        | [20]
+    --      INT 30        | [20,30]
+    --      INT 40        | [20,30,40]
+    --      INT 50        | [20,30,40,50]
+    --      INT 60        | [20,30,40,50,60]
+    --      GETGLOBAL 0   | [20,30,40,50,60,function@2]
+    --      CALL 5        | [65]
+    --      POP           | []
+
+    --      local x = 20
+    --      K = 30
+    --      foo = function(a,b)
+    --          local A = nil
+    --          local B = 40
+    --          return a+B+K
+    --      end
+    --      local y = 60
+    --      print(foo(x))
+    --      INT 20       | [20]
+    --      INT 30       | [20,30]
+    --      SETGLOBAL 0  | [20]
+    --      NEWLMB 6     | [20,function@6]
+    --      JMP 10       | [20,function@6]
+    --    -- def of foo    [20]
+    --      FUNCDEF 2    | [20,nil]
+    --      NIL          | [20,nil,nil]
+    --      INT 40       | [20,nil,nil,40]
+    --      GETLOCAL 0   | [20,nil,nil,40,20]
+    --      GETLOCAL 3   | [20,nil,nil,40,20,40]
+    --      ADD          | [20,nil,nil,40,60]
+    --      GETGLOBAL 0  | [20,nil,nil,40,60,30]
+    --      ADD          | [20,nil,nil,40,90]
+    --      RET          | [20,nil,nil,40,90]
+    --
+    --      SETGLOBAL 1  | [20]
+    --      INT 60       | [20,60]
+    --      GETLOCAL 0   | [20,60,20]
+    --      GETGLOBAL 1  | [20,60,20,function@6]
+    --      CALL 1       | [20,60,90]
+    --      GETGLOBAL 2  | [20,60,90,function@print]
+    --      CALL 1       | [20,60,nil]
+    --      POP          | [20,60]
+
 
     -- [...]
 end
@@ -2281,12 +2375,21 @@ Generator.gen_expr = function(node,env)
         end
     elseif node.tag == "LambdaExpr" then
         -- TODO
-        Generator.new("INVALID","LAMBDAEXPR_START")
+        -- Generator.new("INVALID","LAMBDAEXPR_START")
+        Generator.new("NEWLMB",#Generator.opcodes+2)
+        Generator.new("JMP") -- missing JMP index
+        local JMP_index = #Generator.opcodes
+        Generator.new("FUNCDEF",#node.params)
+        local new_env = nil -- This doesn't allow for upvals currently
         for i=1,#node.params do
-            env = env_push(env,node.params[i])
+            new_env = env_push(new_env,node.params[i])
         end
-        Generator.gen_stmt(node.body,env)
-        Generator.new("INVALID","LAMBDAEXPR_END")
+        Generator.gen_stmt(node.body,new_env)
+        Generator.new("NIL") -- always return nil if you reach
+        Generator.new("RET") -- the end of the function
+        local JMP_target = #Generator.opcodes+1 - JMP_index
+        Generator.opcodes[JMP_index] = "JMP "..JMP_target
+        -- Generator.new("INVALID","LAMBDAEXPR_END")
     elseif node.tag == "FuncCallExpr" then
         for i=1,#node.args do
             Generator.gen_expr(node.args[i],env)
@@ -2415,7 +2518,9 @@ Generator.gen_stmt = function(node,env)
 
     elseif node.tag == "ReturnStmt" then
         -- TODO
-        Generator.new("INVALID","RETURNSTATEMENT")
+        -- Generator.new("INVALID","RETURNSTATEMENT")
+        Generator.gen_expr(value)
+        Generator.new("RET")
     elseif node.tag == "ForStmt" then
         -- for i=fst,lst,inc do
         --    [block]
@@ -2584,12 +2689,14 @@ The available flags are:
 ]]
 function handle_flags(start)
     local get_handler = {}
+    -- this REQUIRES lambdas....
     local make_entry = function(field,value,flag_list)
         for i=1,#flag_list do
             local flag = flag_list[i]
             get_handler[flag] = function() compiler_config[field] = value end
         end
     end
+    -- this also REQUIRES lambdas...
     local create_flag = function(flag_name,fn)
         make_entry(flag_name,true,
         {"-"..fn,"-"..fn.."=true","--"..flag_name,"--"..flag_name.."=true"})
