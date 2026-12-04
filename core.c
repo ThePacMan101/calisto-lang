@@ -1,3 +1,5 @@
+// autor: Lucas Pimentel Alves da Costa
+// 123168690
 #include "core.h"
 #include <stdio.h>
 #include <stdlib.h>
