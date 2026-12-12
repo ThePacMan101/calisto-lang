@@ -1932,6 +1932,9 @@ Generator.init = function()
     Generator.popstack = {}
     Generator.funcdefs = {}
     Generator.parentfuncdef = {}
+    Generator.n_local_vars = 0
+    Generator.upper_env = nil
+    Generator.upvals = nil
     -- INVALID
     -- If the compiler generates this, there's a bug!
 
@@ -2141,6 +2144,7 @@ env_push = function(env,entry)
     end
     return {val=entry,idx=env.idx+1,next=env}
 end
+
 env_getidx = function(env,entry)
     local head = env
     while head ~= nil do
@@ -2151,6 +2155,19 @@ env_getidx = function(env,entry)
     end
     return nil
 end
+
+upval_getidx = function(entry)
+    local head = Generator.upvals
+    while head ~= nil do
+        if head.val == entry then
+            return head.idx
+        end
+        head = head.next
+    end
+    Generator.upvals = env_push(Generator.upvals,entry)
+    return Generator.upvals.idx
+end
+
 consts_getidx = function(entry)
     for i=1,#Generator.consts do
         if Generator.consts[i] == entry then
@@ -2191,6 +2208,12 @@ Generator.gen_expr = function(node,env)
         local idx = env_getidx(env,node.name)
         if idx ~= nil then
             Generator.new("GETLOCAL",idx)
+            return
+        end
+        idx = env_getidx(Generator.upper_env,node.name)
+        if idx ~= nil then
+            idx = upval_getidx(node.name)
+            Generator.new("GETUPVAL",idx)
             return
         end
         idx = consts_push(node.name)
@@ -2336,26 +2359,52 @@ Generator.gen_expr = function(node,env)
         end
     elseif node.tag == "LambdaExpr" then
         -- TODO
-        -- Generator.new("INVALID","LAMBDAEXPR_START")
 
-        local capturelist = {1,2,3}
         local jmp_addr = #Generator.opcodes+2 -- skip NEWLMB and JMP
-        local funcdef_idx = funcdefs_push(#node.params,jmp_addr,capturelist)
-        Generator.new("NEWLMB",funcdef_idx)
+        Generator.new("NEWLMB") -- missing funcdef index
+        local NEWLMB_index = #Generator.opcodes
         Generator.new("JMP") -- missing JMP index
         local JMP_index = #Generator.opcodes
-        local new_env = nil -- This doesn't allow for upvals currently
+
+
+        local old_upper_env = Generator.upper_env
+        local head = env
+        while head ~= nil do
+            Generator.upper_env = env_push(Generator.upper_env,head.val)
+            head = head.next
+        end
+
+        local func_env = nil
         for i=1,#node.params do
-            new_env = env_push(new_env,node.params[i])
+            func_env = env_push(func_env,node.params[i])
         end
 
         ancestorlist_push(funcdef_idx)
-        Generator.gen_stmt(node.body,new_env)
+        Generator.gen_stmt(node.body,func_env)
         ancestorlist_pop()
 
+        Generator.upper_env = old_upper_env
+
+        local capturelist = {}
+        head = Generator.upvals
+        while head ~= nil do
+            local idx = env_getidx(env,head.val)
+            if idx == nil then
+                -- Generator.error("Impossible")
+                print("IMPOSSIBLE")
+                -- TODO
+            end
+            capturelist[#capturelist+1] = idx
+            head = head.next
+        end
+
+        Generator.upvals = nil
+
+        local funcdef_idx = funcdefs_push(#node.params,jmp_addr,capturelist)
+        Generator.opcodes[NEWLMB_index] = "NEWLMB "..funcdef_idx-1
         local JMP_target = #Generator.opcodes+1 - JMP_index
         Generator.opcodes[JMP_index] = "JMP "..JMP_target
-        -- Generator.new("INVALID","LAMBDAEXPR_END")
+
     elseif node.tag == "FuncCallExpr" then
         for i=1,#node.args do
             Generator.gen_expr(node.args[i],env)
@@ -2386,6 +2435,12 @@ Generator.gen_stmt = function(node,env)
             local idx = env_getidx(env,node.target.name)
             if idx ~= nil then
                 Generator.new("SETLOCAL",idx)
+                return
+            end
+            idx = env_getidx(Generator.upper_env,node.target.name)
+            if idx ~= nil then
+                idx = upval_getidx(node.target.name)
+                Generator.new("SETUPVAL",idx)
                 return
             end
             idx = consts_push(node.target.name)
@@ -2460,8 +2515,10 @@ Generator.gen_stmt = function(node,env)
             Generator.opcodes[JMP_index] = "JMPFALSE "..JMP_target
         end
     elseif node.tag == "LocalStmt" then
+        Generator.n_local_vars = Generator.n_local_vars+1
         Generator.gen_expr(node.value,env)
         Generator.gen_stmt(node.remainder,env_push(env,node.name))
+        Generator.n_local_vars = Generator.n_local_vars-1
         Generator.new("POP")
         -- local x = 10
         -- do
@@ -2612,8 +2669,8 @@ Generator.print = function()
         local nparams = funcdef.nparams
         local jmp_addr = funcdef.addr
         io.write(string.format("%08x",i-1).."\t")
-        io.write(nparams.." "..jmp_addr)
-        for j=1,#funcdef do
+        io.write(nparams.." "..jmp_addr.." "..#funcdef)
+        for j=#funcdef,1,-1 do
             io.write(" "..funcdef[j])
         end
         io.write("\n")
