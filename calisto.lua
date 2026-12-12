@@ -1930,6 +1930,8 @@ Generator.init = function()
     Generator.opcodes = {} -- : {integer}
     Generator.forloop_count = 0
     Generator.popstack = {}
+    Generator.funcdefs = {}
+    Generator.parentfuncdef = {}
     -- INVALID
     -- If the compiler generates this, there's a bug!
 
@@ -2066,101 +2068,9 @@ Generator.init = function()
     --      Returns the value at the top of the stack and
     --      moves the stack pointer back to the caller of
     --      the function.
-    -- FUNCDEF
-    --      Gets an integer n as an argument. Corrects the
-    --      stacksize to match n.
     -- NEMLMB
-    --      Gets an integer n as an argument. Pushes a function
-    --      onto the stack, the function definition starts at
-    --      the n-th opcode.
-    -- 		print(1,2,3)
-    -- 		INT 1        | [1]
-    -- 		INT 2        | [1,2]
-    -- 		INT 3        | [1,2,3]
-    -- 		GETGLOBAL 1  | [1,2,3,function@print]
-    -- 		CALL 3       | [nil]
-    --      POP          | []
-
-    --      foo = function(x) return x+20 end
-    --      foo(1)
-    --      NEWLMB 2      | [function@2]
-    --      JMP 6         | [function@2]
-    --    -- def of foo     [1]
-    --      FUNCDEF 1     | [1]
-    --      GETLOCAL 0    | [1,1]
-    --      INT 20        | [1,1,20]
-    --      ADD           | [1,21]
-    --      RET           | [1,21]
-    --
-    --      SETGLOBAL 0   | []
-    --      INT 1         | [1]
-    --      GETGLOBAL 0   | [function@2]
-    --      CALL 1        | [21]
-    --      POP           | []
-
-    --      foo = function(x,y)
-    --          local N = 15
-    --          return x+y+N
-    --      end
-    --      foo(20,30,40,50,60)
-    --      NEWLMB 2      | [function@2]
-    --      JMP 9         | [function@2]
-    --    -- def of foo     [20,30,40,50,60]
-    --      FUNCDEF 2     | [20,30]
-    --      INT 15        | [20,30,15]
-    --      GETLOCAL 0    | [20,30,15,20]
-    --      GETLOCAL 1    | [20,30,15,20,30]
-    --      ADD           | [20,30,15,50]
-    --      GETLOCAL 2    | [20,30,15,50,15]
-    --      ADD           | [20,30,15,65]
-    --      RET           | [20,30,15,65]
-    --
-    --      SETGLOBAL 0   | []
-    --      INT 20        | [20]
-    --      INT 30        | [20,30]
-    --      INT 40        | [20,30,40]
-    --      INT 50        | [20,30,40,50]
-    --      INT 60        | [20,30,40,50,60]
-    --      GETGLOBAL 0   | [20,30,40,50,60,function@2]
-    --      CALL 5        | [65]
-    --      POP           | []
-
-    --      local x = 20
-    --      K = 30
-    --      foo = function(a,b)
-    --          local A = nil
-    --          local B = 40
-    --          return a+B+K
-    --      end
-    --      local y = 60
-    --      print(foo(x))
-    --      INT 20       | [20]
-    --      INT 30       | [20,30]
-    --      SETGLOBAL 0  | [20]
-    --      NEWLMB 6     | [20,function@6]
-    --      JMP 10       | [20,function@6]
-    --    -- def of foo    [20]
-    --      FUNCDEF 2    | [20,nil]
-    --      NIL          | [20,nil,nil]
-    --      INT 40       | [20,nil,nil,40]
-    --      GETLOCAL 0   | [20,nil,nil,40,20]
-    --      GETLOCAL 3   | [20,nil,nil,40,20,40]
-    --      ADD          | [20,nil,nil,40,60]
-    --      GETGLOBAL 0  | [20,nil,nil,40,60,30]
-    --      ADD          | [20,nil,nil,40,90]
-    --      RET          | [20,nil,nil,40,90]
-    --
-    --      SETGLOBAL 1  | [20]
-    --      INT 60       | [20,60]
-    --      GETLOCAL 0   | [20,60,20]
-    --      GETGLOBAL 1  | [20,60,20,function@6]
-    --      CALL 1       | [20,60,90]
-    --      GETGLOBAL 2  | [20,60,90,function@print]
-    --      CALL 1       | [20,60,nil]
-    --      POP          | [20,60]
-
-
-    -- [...]
+    --      Gets an integer n as an argument. Looks up the n'th value in
+    --      the table of function definitions. Pushes a function onto the stack.
 end
 Generator.error = function(err_msg)
     print("[ERROR]: "..err_msg)
@@ -2172,6 +2082,57 @@ Generator.new = function(instruction_name,opt)
     -- opt : integer
     local complement = (opt and (" "..opt) or (""))
     Generator.opcodes[#Generator.opcodes+1] = instruction_name .. complement
+end
+
+remove_duplicates = function(xs)
+    local seen = {}
+    local j = 1
+    for i = 1, #xs do
+        local x = xs[i]
+        if not seen[x] then
+            seen[x] = true
+            xs[j] = x
+            j = j + 1
+        end
+    end
+    for k = #xs, j, -1 do
+        xs[k] = nil
+    end
+end
+
+funcdefs_push = function(nparams,addr,capturelist)
+    local funcdef = {nparams=nparams,addr=addr}
+    for i=1,#capturelist do
+        funcdef[i] = capturelist[i]
+    end
+
+    local idx = #Generator.funcdefs
+
+    -- We need to fix the capturelist of our ancestor functions
+    -- If we have ancestors, for each one of them, we update the list
+    -- of captured variables by all the variables I capture
+    for i=1,#Generator.parentfuncdef do
+        local parent_idx = Generator.parentfuncdef[i]
+        local parent_funcdef = Generator.funcdefs[parent_idx]
+        for j=1,#capturelist do
+            parent_funcdef[#parent_funcdef+1] = capturelist[j]
+        end
+        -- don't repeat values
+        remove_duplicates(parent_funcdef)
+    end
+
+    -- add the new funcdef to funcdef list
+    Generator.funcdefs[idx+1] = funcdef
+
+    return idx+1
+end
+
+ancestorlist_push = function(idx)
+    Generator.parentfuncdef[#Generator.parentfuncdef+1] = idx
+end
+
+ancestorlist_pop = function()
+    Generator.parentfuncdef[#Generator.parentfuncdef] = nil
 end
 
 env_push = function(env,entry)
@@ -2376,17 +2337,22 @@ Generator.gen_expr = function(node,env)
     elseif node.tag == "LambdaExpr" then
         -- TODO
         -- Generator.new("INVALID","LAMBDAEXPR_START")
-        Generator.new("NEWLMB",#Generator.opcodes+2)
+
+        local capturelist = {1,2,3}
+        local jmp_addr = #Generator.opcodes+2 -- skip NEWLMB and JMP
+        local funcdef_idx = funcdefs_push(#node.params,jmp_addr,capturelist)
+        Generator.new("NEWLMB",funcdef_idx)
         Generator.new("JMP") -- missing JMP index
         local JMP_index = #Generator.opcodes
-        Generator.new("FUNCDEF",#node.params)
         local new_env = nil -- This doesn't allow for upvals currently
         for i=1,#node.params do
             new_env = env_push(new_env,node.params[i])
         end
+
+        ancestorlist_push(funcdef_idx)
         Generator.gen_stmt(node.body,new_env)
-        Generator.new("NIL") -- always return nil if you reach
-        Generator.new("RET") -- the end of the function
+        ancestorlist_pop()
+
         local JMP_target = #Generator.opcodes+1 - JMP_index
         Generator.opcodes[JMP_index] = "JMP "..JMP_target
         -- Generator.new("INVALID","LAMBDAEXPR_END")
@@ -2638,6 +2604,19 @@ Generator.print = function()
     for i=1,#Generator.consts do
         print(string.format("%08x",i-1)..":\t[["..
         escape_string(Generator.consts[i]).."]]")
+    end
+
+    print("\n.Funcdefs")
+    for i=1,#Generator.funcdefs do
+        local funcdef = Generator.funcdefs[i]
+        local nparams = funcdef.nparams
+        local jmp_addr = funcdef.addr
+        io.write(string.format("%08x",i-1).."\t")
+        io.write(nparams.." "..jmp_addr)
+        for j=1,#funcdef do
+            io.write(" "..funcdef[j])
+        end
+        io.write("\n")
     end
 
     print("\n.Instructions")
