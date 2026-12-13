@@ -289,7 +289,7 @@ int main(int argc,char* argv[]){
         uint64_t loc;
         func_decls[n_func_decls].upval.start = upvals_count;
         for(uint64_t i = 0 ; i < nupvals ; ++i){
-            fscanf(fp,"%c %ld",&where,&loc);
+            fscanf(fp," %c %ld",&where,&loc);
             upvals[upvals_count++] = where == 'S'; // is in stack
             upvals[upvals_count++] = loc;
         }
