@@ -957,12 +957,14 @@ void init_globals(lua_table_t *_G){
 }
 
 upvalue_t get_upval(vm_context_t *ctx,func_decl_t decl, uint16_t idx){
-    bool in_parent_stack = ctx->upval_arena.idxs[idx];
-    int64_t upval_idx = ctx->upval_arena.idxs[idx+1];
+    bool in_parent_stack = ctx->upval_arena.idxs[decl.upval.start+2*idx];
+    int64_t upval_idx = ctx->upval_arena.idxs[decl.upval.start+2*idx+1];
     if(in_parent_stack){
         upvalue_t up = {.location = &ctx->stack->data[upval_idx]};
         return up;
     }else{
+        upvalue_t up;
+        // ctx->current_closure->upvals[upval_idx];
         // TODO what now????
     }
 }
@@ -1684,6 +1686,7 @@ lua_val_t vm_run(vm_context_t *ctx){
                     new_stack->base = 0;
                     stack_t *old_stack = ctx->stack;
                     uint64_t old_ic    = ctx->ic;
+                    int16_t old_closure = ctx->current_closure;
                     ctx->stack = new_stack;
                     func_decl_t decl = ctx->func_decls[func.as.lmb->decl_idx];
                     ctx->ic = decl.jmp_addr;
@@ -1714,6 +1717,7 @@ lua_val_t vm_run(vm_context_t *ctx){
                     free(new_stack);
                     ctx->ic = old_ic;
                     ctx->stack = old_stack;
+                    ctx->current_closure = old_closure;
                     stack_push(ctx->stack,retval);
                 }
 
@@ -1753,7 +1757,7 @@ lua_val_t vm_run(vm_context_t *ctx){
                 lmb->closure = malloc(sizeof(closure_t));
                 func_decl_t decl = ctx->func_decls[lmb->decl_idx];
                 lmb->closure->n_upvals = (decl.upval.start <= decl.upval.end) ?
-                    (decl.upval.end - decl.upval.start)/2 : 0 ;
+                    (decl.upval.end - decl.upval.start + 1)/2 : 0 ;
 
                 for(int i = 0 ; i < lmb->closure->n_upvals ; ++i){
                     lmb->closure->upvals[i] = get_upval(ctx,decl,i);

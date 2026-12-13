@@ -86,6 +86,7 @@ struct _vm_context_t{
     func_decl_t *func_decls;
     stack_t *stack;
     uint32_t ic;
+    closure_t* current_closure;
     lua_table_t *_G;
 };
 

@@ -339,6 +339,7 @@ int main(int argc,char* argv[]){
     context.upval_arena.count = upvals_count;
     context.upval_arena.idxs = upvals;
     context.func_decls = func_decls;
+    context.current_closure = NULL;
     context.is = &instruction_list;
     context.ct = &const_table;
     stack_t stack = {.base=0};
