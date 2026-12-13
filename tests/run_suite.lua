@@ -21,9 +21,12 @@
 --
 -- 3. VM (tests/vm_suite)
 --    The VM is built from core.c and vm.c, then every program in
---    tests/vm_suite is compiled to bytecode and run on it. Those programs check
---    themselves and crash if a check fails (see tests/vm_suite/README.md), so
---    a test passes when both `lua <test>.lua` and the VM exit with status 0.
+--    tests/vm_suite is compiled to bytecode and run on it. A test passes when
+--    both `lua <test>.lua` and the VM exit with status 0 and print exactly the
+--    same thing on stdout:
+--      diff <(lua <test>.lua) <(./vm <test>.byte)
+--    Some programs also check themselves and crash if a check fails, which
+--    makes the VM exit with an error.
 --
 -- Usage (from anywhere): lua tests/run_suite.lua [lua] [gen] [vm]
 --   With no arguments every part runs. Otherwise only the named parts run,
@@ -265,11 +268,18 @@ if parts.vm then
       local repro = "to reproduce: " .. lua_bin .. " calisto.lua "
          .. "tests/vm_suite/" .. file .. " -gq=false | ./vm"
 
+      -- stdout of each run goes to these files and is compared at the end.
+      -- stderr isn't compared, it's only shown when a test fails.
+      local expected = tmp .. "/byte/" .. name .. ".expected"
+      local actual = tmp .. "/byte/" .. name .. ".actual"
+
       local reason
-      local lua_out, lua_ok = run(lua_bin .. " " .. quote(src))
+      -- The subshell keeps run()'s 2>&1 from sending stderr into the file
+      local lua_err, lua_ok = run("( " .. lua_bin .. " " .. quote(src)
+         .. " > " .. quote(expected) .. " )")
       if not lua_ok then
          reason = "the test itself is wrong, it fails when run with lua:\n"
-            .. lua_out
+            .. read_file(expected) .. lua_err
       end
 
       if not reason then
@@ -291,11 +301,16 @@ if parts.vm then
       end
 
       if not reason then
-         local vm_out, vm_ok, code = run("timeout " .. VM_TIMEOUT .. " "
-            .. quote(vm) .. " " .. quote(byte))
+         local vm_err, vm_ok, code = run("( timeout " .. VM_TIMEOUT .. " "
+            .. quote(vm) .. " " .. quote(byte) .. " > " .. quote(actual)
+            .. " )")
          if not vm_ok then
             reason = (signals[code] or ("the VM exited with status " .. code))
-               .. "\n" .. vm_out .. repro
+               .. "\n" .. read_file(actual) .. vm_err .. repro
+         elseif read_file(expected) ~= read_file(actual) then
+            local diff = run("diff " .. quote(expected) .. " " .. quote(actual))
+            reason = "output differs from running it with lua"
+               .. " (< lua, > vm):\n" .. diff .. vm_err .. repro
          end
       end
 
