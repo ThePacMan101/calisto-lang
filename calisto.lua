@@ -1929,12 +1929,10 @@ Generator.init = function()
     Generator.consts = {} -- : {string}
     Generator.opcodes = {} -- : {integer}
     Generator.forloop_count = 0
-    Generator.popstack = {}
+    Generator.loopstack = {}
     Generator.funcdefs = {}
-    Generator.parentfuncdef = {}
-    Generator.n_local_vars = 0
-    Generator.upper_env = nil
-    Generator.upvals = nil
+    Generator.funcstack = {}
+
     -- INVALID
     -- If the compiler generates this, there's a bug!
 
@@ -2087,55 +2085,14 @@ Generator.new = function(instruction_name,opt)
     Generator.opcodes[#Generator.opcodes+1] = instruction_name .. complement
 end
 
-remove_duplicates = function(xs)
-    local seen = {}
-    local j = 1
-    for i = 1, #xs do
-        local x = xs[i]
-        if not seen[x] then
-            seen[x] = true
-            xs[j] = x
-            j = j + 1
-        end
-    end
-    for k = #xs, j, -1 do
-        xs[k] = nil
-    end
-end
-
 funcdefs_push = function(nparams,addr,capturelist)
     local funcdef = {nparams=nparams,addr=addr}
     for i=1,#capturelist do
         funcdef[i] = capturelist[i]
     end
 
-    local idx = #Generator.funcdefs
-
-    -- We need to fix the capturelist of our ancestor functions
-    -- If we have ancestors, for each one of them, we update the list
-    -- of captured variables by all the variables I capture
-    for i=1,#Generator.parentfuncdef do
-        local parent_idx = Generator.parentfuncdef[i]
-        local parent_funcdef = Generator.funcdefs[parent_idx]
-        for j=1,#capturelist do
-            parent_funcdef[#parent_funcdef+1] = capturelist[j]
-        end
-        -- don't repeat values
-        remove_duplicates(parent_funcdef)
-    end
-
-    -- add the new funcdef to funcdef list
-    Generator.funcdefs[idx+1] = funcdef
-
-    return idx+1
-end
-
-ancestorlist_push = function(idx)
-    Generator.parentfuncdef[#Generator.parentfuncdef+1] = idx
-end
-
-ancestorlist_pop = function()
-    Generator.parentfuncdef[#Generator.parentfuncdef] = nil
+    Generator.funcdefs[#Generator.funcdefs+1] = funcdef
+    return #Generator.funcdefs
 end
 
 env_push = function(env,entry)
@@ -2156,18 +2113,6 @@ env_getidx = function(env,entry)
     return nil
 end
 
-upval_getidx = function(entry)
-    local head = Generator.upvals
-    while head ~= nil do
-        if head.val == entry then
-            return head.idx
-        end
-        head = head.next
-    end
-    Generator.upvals = env_push(Generator.upvals,entry)
-    return Generator.upvals.idx
-end
-
 consts_getidx = function(entry)
     for i=1,#Generator.consts do
         if Generator.consts[i] == entry then
@@ -2186,6 +2131,41 @@ consts_push = function(entry)
     end
     Generator.consts[#Generator.consts+1] = entry
     return #Generator.consts-1
+end
+
+upval_getidx = function(name,level)
+    level = level or #Generator.funcstack
+    local frame = Generator.funcstack[level]
+    -- top level
+    if frame == nil then
+        return nil
+    end
+    -- already captured
+    for i=1,#frame.upvals do
+        if frame.upvals[i].name == name then
+            return i-1
+        end
+    end
+    local idx = env_getidx(frame.parent_env, name)
+    -- local of parent function
+    if idx ~= nil then
+        frame.upvals[#frame.upvals+1] = {
+            name=name,
+            in_stack=true,
+            idx=idx
+        }
+        return #frame.upvals-1
+    end
+    idx = upval_getidx(name,level-1)
+    if idx ~= nil then
+        frame.upvals[#frame.upvals+1] = {
+            name=name,
+            in_stack=false,
+            idx=idx
+        }
+        return #frame.upvals-1
+    end
+    return nil
 end
 
 Generator.fillbreaks = function(start)
@@ -2210,9 +2190,8 @@ Generator.gen_expr = function(node,env)
             Generator.new("GETLOCAL",idx)
             return
         end
-        idx = env_getidx(Generator.upper_env,node.name)
+        idx = upval_getidx(node.name)
         if idx ~= nil then
-            idx = upval_getidx(node.name)
             Generator.new("GETUPVAL",idx)
             return
         end
@@ -2366,42 +2345,24 @@ Generator.gen_expr = function(node,env)
         Generator.new("JMP") -- missing JMP index
         local JMP_index = #Generator.opcodes
 
-
-        local old_upper_env = Generator.upper_env
-        local head = env
-        while head ~= nil do
-            Generator.upper_env = env_push(Generator.upper_env,head.val)
-            head = head.next
-        end
-
         local func_env = nil
         for i=1,#node.params do
             func_env = env_push(func_env,node.params[i])
         end
 
-        ancestorlist_push(funcdef_idx)
+        -- Setup
+        local frame = {parent_env=env , upvals={}}
+        Generator.funcstack[#Generator.funcstack+1] = frame
+
+        -- Generate function body
         Generator.gen_stmt(node.body,func_env)
-        ancestorlist_pop()
 
-        Generator.upper_env = old_upper_env
+        -- Cleanup
+        Generator.funcstack[#Generator.funcstack] = nil
 
-        local capturelist = {}
-        head = Generator.upvals
-        while head ~= nil do
-            local idx = env_getidx(env,head.val)
-            if idx == nil then
-                -- Generator.error("Impossible")
-                print("IMPOSSIBLE")
-                -- TODO
-            end
-            capturelist[#capturelist+1] = idx
-            head = head.next
-        end
-
-        Generator.upvals = nil
-
-        local funcdef_idx = funcdefs_push(#node.params,jmp_addr,capturelist)
+        local funcdef_idx = funcdefs_push(#node.params,jmp_addr,frame.upvals)
         Generator.opcodes[NEWLMB_index] = "NEWLMB "..funcdef_idx-1
+
         local JMP_target = #Generator.opcodes+1 - JMP_index
         Generator.opcodes[JMP_index] = "JMP "..JMP_target
 
@@ -2437,9 +2398,8 @@ Generator.gen_stmt = function(node,env)
                 Generator.new("SETLOCAL",idx)
                 return
             end
-            idx = env_getidx(Generator.upper_env,node.target.name)
+            idx = upval_getidx(node.target.name)
             if idx ~= nil then
-                idx = upval_getidx(node.target.name)
                 Generator.new("SETUPVAL",idx)
                 return
             end
@@ -2451,7 +2411,7 @@ Generator.gen_stmt = function(node,env)
             Generator.new("SETTABLE")
         end
     elseif node.tag == "BreakStmt" then
-        local start = Generator.popstack[#Generator.popstack]
+        local start = Generator.loopstack[#Generator.loopstack]
         for _=1,env_size(env) - start do
             Generator.new("POP")
         end
@@ -2473,9 +2433,9 @@ Generator.gen_stmt = function(node,env)
         local loop_start = #Generator.opcodes+1
 
         -- I need this in order to pop local variables when a break occurs
-        Generator.popstack[#Generator.popstack+1] = env_size(env)
+        Generator.loopstack[#Generator.loopstack+1] = env_size(env)
         Generator.gen_stmt(node.block,env)
-        Generator.popstack[#Generator.popstack] = nil
+        Generator.loopstack[#Generator.loopstack] = nil
 
         local JMP_target = #Generator.opcodes+1 - JMP_index
         Generator.opcodes[JMP_index] = "JMP "..JMP_target
@@ -2515,10 +2475,8 @@ Generator.gen_stmt = function(node,env)
             Generator.opcodes[JMP_index] = "JMPFALSE "..JMP_target
         end
     elseif node.tag == "LocalStmt" then
-        Generator.n_local_vars = Generator.n_local_vars+1
         Generator.gen_expr(node.value,env)
         Generator.gen_stmt(node.remainder,env_push(env,node.name))
-        Generator.n_local_vars = Generator.n_local_vars-1
         Generator.new("POP")
         -- local x = 10
         -- do
@@ -2540,8 +2498,6 @@ Generator.gen_stmt = function(node,env)
         -- CALL
 
     elseif node.tag == "ReturnStmt" then
-        -- TODO
-        -- Generator.new("INVALID","RETURNSTATEMENT")
         Generator.gen_expr(node.value,env)
         Generator.new("RET")
     elseif node.tag == "ForStmt" then
@@ -2606,9 +2562,9 @@ Generator.gen_stmt = function(node,env)
 
         Generator.forloop_count = Generator.forloop_count + 1
         -- I need this in order to pop local variables when a break occurs
-        Generator.popstack[#Generator.popstack+1] = env_size(env)
+        Generator.loopstack[#Generator.loopstack+1] = env_size(env)
         Generator.gen_stmt(node.block,new_env)
-        Generator.popstack[#Generator.popstack] = nil
+        Generator.loopstack[#Generator.loopstack] = nil
         Generator.forloop_count = Generator.forloop_count - 1
 
         Generator.new("GETLOCAL",idx_idx)
@@ -2668,10 +2624,11 @@ Generator.print = function()
         local funcdef = Generator.funcdefs[i]
         local nparams = funcdef.nparams
         local jmp_addr = funcdef.addr
-        io.write(string.format("%08x",i-1).."\t")
+        io.write(string.format("%08x",i-1)..":\t")
         io.write(nparams.." "..jmp_addr.." "..#funcdef)
-        for j=#funcdef,1,-1 do
-            io.write(" "..funcdef[j])
+        for j=1,#funcdef do
+            local in_stack = funcdef[j].in_stack and "S" or "U"
+            io.write(" "..in_stack.." "..funcdef[j].idx)
         end
         io.write("\n")
     end
