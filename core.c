@@ -1686,7 +1686,7 @@ lua_val_t vm_run(vm_context_t *ctx){
                     new_stack->base = 0;
                     stack_t *old_stack = ctx->stack;
                     uint64_t old_ic    = ctx->ic;
-                    int16_t old_closure = ctx->current_closure;
+                    closure_t *old_closure = ctx->current_closure;
                     ctx->stack = new_stack;
                     func_decl_t decl = ctx->func_decls[func.as.lmb->decl_idx];
                     ctx->ic = decl.jmp_addr;
