@@ -23,7 +23,7 @@ if(!(x)){                        \
     X(NEG) X(LNOT) X(SIZE) X(BNOT) \
     X(DUP) X(POP) X(JMP) X(JMPTRUE) X(JMPFALSE) X(GETLOCAL) X(SETLOCAL) \
     X(GETGLOBAL) X(SETGLOBAL) X(SETTABLE) X(GETTABLE) X(CALL) \
-    X(RET) X(FUNCDEF) X(NEWLMB) \
+    X(RET) X(NEWLMB) X(SETUPVAL) X(GETUPVAL) \
     X(INVALID)
 #define GENERATE_ENUM(OP) OP,
 
@@ -38,6 +38,9 @@ typedef struct _lua_lambda_t lua_lambda_t;
 typedef struct _lua_val_t lua_val_t;
 typedef struct _stack_t stack_t;
 typedef struct _heap_t heap_t;
+typedef struct _func_decl_t func_decl_t;
+typedef struct _upvalue_t upvalue_t;
+typedef struct _closure_t closure_t;
 
 // structs and enums
 
@@ -64,15 +67,33 @@ struct _const_table_t{
     uint32_t data_max;
 };
 
+struct _func_decl_t{
+    uint32_t jmp_addr;
+    struct{
+        uint16_t start;
+        uint16_t end;
+    }upval;
+    uint16_t nparams;
+};
+
 struct _vm_context_t{
     instruction_list_t * is;
     const_table_t *ct;
+    struct{
+        uint64_t *idxs;
+        uint16_t count;
+    } upval_arena;
+    func_decl_t *func_decls;
     stack_t *stack;
-    heap_t *heap;
     uint32_t ic;
     lua_table_t *_G;
 };
+
+#ifdef __GNUC__
+enum __attribute__((packed)) LUA_TYPE{
+#else
 enum LUA_TYPE{
+#endif
     LUA_BOOL,
     LUA_NIL,
     LUA_STRING,
@@ -85,11 +106,9 @@ enum LUA_TYPE{
 };
 
 struct _lua_lambda_t{
-    // TODO closures
     lua_val_t (*builtin)(vm_context_t*,uint8_t);
-
-    bool is_builtin;
-    uint32_t jmp_addr;
+    closure_t *closure;
+    uint16_t decl_idx;
 };
 
 
@@ -101,9 +120,20 @@ struct _lua_val_t{
         int64_t integer;
         double flt;
         lua_table_t* tab;
-        lua_lambda_t lmb;
+        lua_lambda_t* lmb;
         void* userdata;
     } as;
+};
+
+
+struct _upvalue_t{
+    lua_val_t *location;
+    lua_val_t closed;
+};
+
+struct _closure_t{
+    upvalue_t upvals[255];
+    uint8_t n_upvals;
 };
 
 struct _hash_table_entry_t{
@@ -125,9 +155,6 @@ struct _stack_t{
     uint64_t  base;
 };
 
-struct _heap_t{
-    // TODO
-};
 
 // functions
 

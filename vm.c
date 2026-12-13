@@ -30,7 +30,8 @@ bool opcode_has_arg(enum OPCODE op){
         case NEWTABLE: case STRING: case JMP: case JMPTRUE:
         case JMPFALSE: case GETLOCAL: case SETLOCAL:
         case GETGLOBAL: case SETGLOBAL: case CALL:
-        case INT: case FLOAT: case FUNCDEF: case NEWLMB:
+        case INT: case FLOAT: case NEWLMB:
+        case SETUPVAL: case GETUPVAL:
             return true;
         default:
             return false;
@@ -60,7 +61,6 @@ enum OPCODE get_opcode_from_str(char* str){
         case 'F': switch(str[1]){
             case 'A': return CMD_FALSE;
             case 'L': return FLOAT;
-            case 'U': return FUNCDEF;
         }
         case 'G': switch(str[1]){
             case 'T': return GT;
@@ -70,6 +70,7 @@ enum OPCODE get_opcode_from_str(char* str){
                     case 'G': return GETGLOBAL;
                     case 'L': return GETLOCAL;
                     case 'T': return GETTABLE;
+                    case 'U': return GETUPVAL;
                 }
             }
         }
@@ -118,6 +119,7 @@ enum OPCODE get_opcode_from_str(char* str){
                 case 'G': return SETGLOBAL;
                 case 'L': return SETLOCAL;
                 case 'T': return SETTABLE;
+                case 'U': return SETUPVAL;
             }
         }
         case 'T': return CMD_TRUE;
@@ -263,6 +265,45 @@ int main(int argc,char* argv[]){
         const_table_add(&const_table,buff,strlen(buff)+1);
     }
 
+    fscanf(fp,".Funcdefs\n");
+    func_decl_t func_decls[1024];
+    uint16_t n_func_decls = 0;
+    uint64_t upvals[2048];
+    uint16_t upvals_count = 0;
+    while(true){
+        fscanf(fp," ");
+        int c = getc(fp);
+        if(c == EOF || c == '.'){
+            ungetc(c,fp);
+            break;
+        }
+        fscanf(fp,"%*x:\t");
+        uint64_t nparams;
+        uint64_t jmp_addr;
+        uint64_t nupvals;
+        fscanf(fp,"%ld %ld %ld",&nparams,&jmp_addr,&nupvals);
+        func_decls[n_func_decls].jmp_addr = jmp_addr;
+        func_decls[n_func_decls].nparams = nparams;
+
+        char where;
+        uint64_t loc;
+        func_decls[n_func_decls].upval.start = upvals_count;
+        for(uint64_t i = 0 ; i < nupvals ; ++i){
+            fscanf(fp,"%c %ld",&where,&loc);
+            upvals[upvals_count++] = where == 'S'; // is in stack
+            upvals[upvals_count++] = loc;
+        }
+        if(nupvals == 0){
+            // size -1
+            func_decls[n_func_decls].upval.end = func_decls[n_func_decls].upval.start-1;
+        }else{
+            func_decls[n_func_decls].upval.end = upvals_count-1;
+        }
+
+        n_func_decls ++;
+    }
+
+
     fscanf(fp,".Instructions\n");
     instruction_list_t instruction_list = {0};
     instruction_list_init(&instruction_list);
@@ -295,12 +336,13 @@ int main(int argc,char* argv[]){
     fclose(fp);
 
     vm_context_t context;
+    context.upval_arena.count = upvals_count;
+    context.upval_arena.idxs = upvals;
+    context.func_decls = func_decls;
     context.is = &instruction_list;
     context.ct = &const_table;
     stack_t stack = {.base=0};
     context.stack = &stack;
-    heap_t heap;
-    context.heap = &heap;
     context.ic = 0;
     lua_table_t _G;
     init_globals(&_G);

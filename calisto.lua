@@ -2369,6 +2369,8 @@ Generator.gen_expr = function(node,env)
 
         local funcdef_idx = funcdefs_push(#node.params,jmp_addr,frame.upvals)
         Generator.opcodes[NEWLMB_index] = "NEWLMB "..funcdef_idx-1
+        Generator.new("NIL")
+        Generator.new("RET")
 
         local JMP_target = #Generator.opcodes+1 - JMP_index
         Generator.opcodes[JMP_index] = "JMP "..JMP_target

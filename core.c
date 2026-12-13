@@ -159,11 +159,7 @@ bool lua_val_eq(lua_val_t x,lua_val_t y){
         case LUA_TABLE:
             return x.as.tab == y.as.tab;
         case LUA_LAMBDA:
-            if(x.as.lmb.is_builtin){
-                return x.as.lmb.builtin == y.as.lmb.builtin;
-            }else{
-                return x.as.lmb.jmp_addr == y.as.lmb.jmp_addr;
-            }
+            return x.as.lmb == y.as.lmb;
         case LUA_STRING:
             return !strcmp(x.as.str,y.as.str);
         case LUA_USERDATA: case LUA_USERDATA_FILE_PTR:
@@ -250,18 +246,10 @@ uint64_t hash(lua_val_t val){
             x ^= x >> 27; x *= 0x94d049bb133111ebULL;
             return x ^ (x >> 63);
         case LUA_LAMBDA:
-            // TODO correct this as needed
-            if (val.as.lmb.is_builtin){
-                x = (uint64_t) val.as.lmb.builtin; // use the pointer
-                x ^= x >> 30; x *= 0xbf58476d1ce4e5b1ULL;
-                x ^= x >> 27; x *= 0x94d049bb133111ebULL;
-                return x ^ (x >> 63);
-            }else{
-                x = val.as.lmb.jmp_addr; // use the JMP address
-                x ^= x >> 30; x *= 0xbf58476d1ce4e5b1ULL;
-                x ^= x >> 27; x *= 0x94d049bb133111ebULL;
-                return x ^ (x >> 63);
-            }
+            x = (uint64_t) val.as.lmb; // use the pointer
+            x ^= x >> 30; x *= 0xbf58476d1ce4e5b1ULL;
+            x ^= x >> 27; x *= 0x94d049bb133111ebULL;
+            return x ^ (x >> 63);
     }
     return hashval; // unreachable
 }
@@ -704,6 +692,16 @@ lua_table_t* get_lib_io(){
 
     lua_table_init(lib_io);
 
+
+    lua_lambda_t * aux = calloc(7,sizeof(lua_lambda_t));
+    aux[0].builtin = builtin_write;
+    aux[1].builtin = builtin_read;
+    aux[2].builtin = builtin_open;
+    aux[3].builtin = builtin_input;
+    aux[4].builtin = builtin_output;
+    aux[5].builtin = builtin_open;
+    aux[6].builtin = builtin_close;
+
     lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="stdin"},
     (lua_val_t){.type=LUA_USERDATA,.as.userdata=(void*)stdin});
 
@@ -714,25 +712,25 @@ lua_table_t* get_lib_io(){
     (lua_val_t){.type=LUA_USERDATA,.as.userdata=(void*)stderr});
 
     lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="write"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_write}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[0]});
 
     lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="read"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_read}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[1]});
 
     lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="open"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_open}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[2]});
 
     lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="input"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_input}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[3]});
 
     lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="output"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_output}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[4]});
 
     lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="open"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_open}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[5]});
 
     lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="close"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_close}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[6]});
 
     return lib_io;
 }
@@ -753,38 +751,52 @@ lua_table_t* get_lib_math(){
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="mininteger"},
     (lua_val_t){.type=LUA_INT,.as.integer=INT64_MIN});
 
+
+    lua_lambda_t* aux = calloc(11,sizeof(lua_lambda_t));
+    aux[0].builtin  = builtin_ceil;
+    aux[1].builtin  = builtin_floor;
+    aux[2].builtin  = builtin_sin;
+    aux[3].builtin  = builtin_cos;
+    aux[4].builtin  = builtin_tan;
+    aux[5].builtin  = builtin_exp;
+    aux[6].builtin  = builtin_log;
+    aux[7].builtin  = builtin_deg;
+    aux[8].builtin  = builtin_rad;
+    aux[9].builtin  = builtin_abs;
+    aux[10].builtin = builtin_sqrt;
+
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="ceil"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_ceil}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[0]});
 
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="floor"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_floor}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[1]});
 
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="sin"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_sin}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[2]});
 
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="cos"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_cos}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[3]});
 
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="tan"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_tan}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[4]});
 
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="exp"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_exp}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[5]});
 
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="log"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_log}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[6]});
 
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="deg"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_deg}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[7]});
 
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="rad"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_rad}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[8]});
 
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="abs"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_abs}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[9]});
 
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="sqrt"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_sqrt}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[10]});
 
     return lib_math;
 }
@@ -860,11 +872,15 @@ lua_table_t* get_lib_string(){
     lua_table_t *lib_string = malloc(sizeof(lua_table_t));
     lua_table_init(lib_string);
 
+    lua_lambda_t* aux = calloc(2,sizeof(lua_lambda_t));
+    aux[0].builtin = builtin_len;
+    aux[1].builtin = builtin_sub;
+
     lua_table_add(lib_string,(lua_val_t){.type=LUA_STRING,.as.str="len"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_len}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[0]});
 
     lua_table_add(lib_string,(lua_val_t){.type=LUA_STRING,.as.str="sub"},
-    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_sub}});
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[1]});
 
 //     lua_table_add(lib_string,(lua_val_t){.type=LUA_STRING,.as.str="lower"},
 //     (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_lower}});
@@ -880,12 +896,16 @@ lua_table_t* get_lib_string(){
 
 void init_globals(lua_table_t *_G){
     lua_table_init(_G);
+    lua_lambda_t *aux = calloc(2,sizeof(lua_lambda_t));
+    aux[0].builtin = builtin_print;
+    aux[1].builtin = builtin_type;
+
     lua_table_add(
         _G,
         (lua_val_t){.type=LUA_STRING,.as.str="print"},
         (lua_val_t){
             .type=LUA_LAMBDA,
-            .as.lmb=(lua_lambda_t){.builtin=builtin_print,.is_builtin=true}
+            .as.lmb=&aux[0]
         }
     );
 
@@ -921,7 +941,7 @@ void init_globals(lua_table_t *_G){
         (lua_val_t){.type=LUA_STRING,.as.str="type"},
         (lua_val_t){
             .type=LUA_LAMBDA,
-            .as.lmb=(lua_lambda_t){.builtin=builtin_type,.is_builtin=true}
+            .as.lmb=&aux[1]
         }
     );
 
@@ -934,6 +954,17 @@ void init_globals(lua_table_t *_G){
             .as.tab=_G
         }
     );
+}
+
+upvalue_t get_upval(vm_context_t *ctx,func_decl_t decl, uint16_t idx){
+    bool in_parent_stack = ctx->upval_arena.idxs[idx];
+    int64_t upval_idx = ctx->upval_arena.idxs[idx+1];
+    if(in_parent_stack){
+        upvalue_t up = {.location = &ctx->stack->data[upval_idx]};
+        return up;
+    }else{
+        // TODO what now????
+    }
 }
 
 lua_val_t vm_run(vm_context_t *ctx){
@@ -1644,18 +1675,18 @@ lua_val_t vm_run(vm_context_t *ctx){
                     RUNTIME_ERROR("attempt to call a %s value",
                     lua_type_as_string(func.type));
 
-                if(func.as.lmb.is_builtin){
-                    lua_val_t retval = func.as.lmb.builtin(ctx,inst.arg);
+                if(func.as.lmb->builtin != NULL){
+                    lua_val_t retval = func.as.lmb->builtin(ctx,inst.arg);
                     stack_push(ctx->stack,retval);
                 }else{
                     // TODO closures
-                    // RUNTIME_ERROR("non builtin functions not supported");
                     stack_t *new_stack = malloc(sizeof(stack_t));
                     new_stack->base = 0;
                     stack_t *old_stack = ctx->stack;
                     uint64_t old_ic    = ctx->ic;
                     ctx->stack = new_stack;
-                    ctx->ic = func.as.lmb.jmp_addr;
+                    func_decl_t decl = ctx->func_decls[func.as.lmb->decl_idx];
+                    ctx->ic = decl.jmp_addr;
 
                     // moves args to the new stack
                     for(int i = 0 ; i < inst.arg ; ++i){
@@ -1665,6 +1696,19 @@ lua_val_t vm_run(vm_context_t *ctx){
                     for(int i = 0 ; i < inst.arg ; ++i){
                         stack_pop(old_stack);
                     }
+
+                    // fix stack with the correct number of function arguments
+                    if((uint64_t)decl.nparams > ctx->stack->base){
+                        uint64_t n_of_missing_args = decl.nparams - ctx->stack->base;
+                        for(uint64_t i = 0 ; i < n_of_missing_args ; ++i)
+                            stack_push(ctx->stack,(lua_val_t){.type=LUA_NIL});
+                    }else if((uint64_t)decl.nparams < ctx->stack->base){
+                        uint64_t n_of_extra_args = ctx->stack->base - decl.nparams;
+                        for(uint64_t i = 0 ; i < n_of_extra_args ; ++i)
+                            stack_pop(ctx->stack);
+                    }
+
+                    // TODO capture upvals etc...
 
                     lua_val_t retval = vm_run(ctx);
                     free(new_stack);
@@ -1689,25 +1733,37 @@ lua_val_t vm_run(vm_context_t *ctx){
                 return ctx->stack->data[ctx->stack->base-1];
             }
             break;
-            case FUNCDEF:{
-                if((uint64_t)inst.arg > ctx->stack->base){
-                    uint64_t n_of_missing_args = inst.arg - ctx->stack->base;
-                    for(uint64_t i = 0 ; i < n_of_missing_args ; ++i)
-                        stack_push(ctx->stack,(lua_val_t){.type=LUA_NIL});
-                }else if((uint64_t)inst.arg < ctx->stack->base){
-                    uint64_t n_of_extra_args = ctx->stack->base - inst.arg;
-                    for(uint64_t i = 0 ; i < n_of_extra_args ; ++i)
-                        stack_pop(ctx->stack);
-                }
-            }
-            break;
+            // TODO move this to the new place
+            // case FUNCDEF:{
+            //     if((uint64_t)inst.arg > ctx->stack->base){
+            //         uint64_t n_of_missing_args = inst.arg - ctx->stack->base;
+            //         for(uint64_t i = 0 ; i < n_of_missing_args ; ++i)
+            //             stack_push(ctx->stack,(lua_val_t){.type=LUA_NIL});
+            //     }else if((uint64_t)inst.arg < ctx->stack->base){
+            //         uint64_t n_of_extra_args = ctx->stack->base - inst.arg;
+            //         for(uint64_t i = 0 ; i < n_of_extra_args ; ++i)
+            //             stack_pop(ctx->stack);
+            //     }
+            // }
+            // break;
             case NEWLMB:{
-                lua_val_t func = {
+                lua_lambda_t *lmb = malloc(sizeof(lua_lambda_t));
+                lmb->builtin = NULL;
+                lmb->decl_idx = inst.arg;
+                lmb->closure = malloc(sizeof(closure_t));
+                func_decl_t decl = ctx->func_decls[lmb->decl_idx];
+                lmb->closure->n_upvals = (decl.upval.start <= decl.upval.end) ?
+                    (decl.upval.end - decl.upval.start)/2 : 0 ;
+
+                for(int i = 0 ; i < lmb->closure->n_upvals ; ++i){
+                    lmb->closure->upvals[i] = get_upval(ctx,decl,i);
+                }
+
+                lua_val_t val = {
                     .type=LUA_LAMBDA,
-                    .as.lmb.is_builtin=false,
-                    .as.lmb.jmp_addr = inst.arg
+                    .as.lmb=lmb
                 };
-                stack_push(ctx->stack,func);
+                stack_push(ctx->stack,val);
             }
             break;
             case INVALID: default:
