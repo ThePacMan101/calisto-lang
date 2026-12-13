@@ -2040,6 +2040,12 @@ Generator.init = function()
     -- 		INT 20       | [10,20]
     -- 		ADD          | [30]
     -- 		SETGLOBAL 1  | [] -- x is set to 30
+    -- GETUPVAL
+    --      Gets an int n as an argument, pushes onto the stack the
+    --      value of the n'th upval.
+    -- SETUPVAL
+    --      Gets an int n as an argument, pops a value from the stack
+    --      and sets the value of the n'th upvalue to it.
     -- SETTABLE
     -- 		Pops a value and a table and a index from the
     --      stack and sets the table at the index to the given value
@@ -2072,6 +2078,7 @@ Generator.init = function()
     -- NEMLMB
     --      Gets an integer n as an argument. Looks up the n'th value in
     --      the table of function definitions. Pushes a function onto the stack.
+
 end
 Generator.error = function(err_msg)
     print("[ERROR]: "..err_msg)
