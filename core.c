@@ -956,16 +956,37 @@ void init_globals(lua_table_t *_G){
     );
 }
 
-upvalue_t get_upval(vm_context_t *ctx,func_decl_t decl, uint16_t idx){
+upvalue_t *get_upval(vm_context_t *ctx,func_decl_t decl, uint16_t idx){
     bool in_parent_stack = ctx->upval_arena.idxs[decl.upval.start+2*idx];
     int64_t upval_idx = ctx->upval_arena.idxs[decl.upval.start+2*idx+1];
     if(in_parent_stack){
-        upvalue_t up = {.location = &ctx->stack->data[upval_idx]};
+        // first look for an already existing reference...
+        upvalue_t **prev = &ctx->stack->open_upvals;
+        upvalue_t *head = ctx->stack->open_upvals;
+        while(head != NULL){
+            if(head->location == &ctx->stack->data[upval_idx])
+                return head;
+            prev = &head->next;
+            head = head->next;
+        }
+        // if you never find it, create a new one
+        upvalue_t *up = malloc(sizeof(upvalue_t));
+        up->next = NULL;
+        *prev = up; // add to list of open_upvals
+        up->location = &ctx->stack->data[upval_idx];
         return up;
     }else{
-        upvalue_t up;
-        // ctx->current_closure->upvals[upval_idx];
-        // TODO what now????
+        if(ctx->current_closure == NULL){
+            RUNTIME_ERROR(
+            "bad binary format "
+              "(either corrupted chunk or non-implemented feature)\n"
+              "non implemented features are:\n"
+              "\t* multiple return values\n"
+              "\t* most stdlib functions\n");
+        }
+        // current_closure is never NULL here,
+        // unless the bytecode is corrupted
+        return ctx->current_closure->upvals[upval_idx];
     }
 }
 
@@ -1684,9 +1705,11 @@ lua_val_t vm_run(vm_context_t *ctx){
                     // TODO closures
                     stack_t *new_stack = malloc(sizeof(stack_t));
                     new_stack->base = 0;
+                    new_stack->open_upvals = NULL;
                     stack_t *old_stack = ctx->stack;
                     uint64_t old_ic    = ctx->ic;
                     closure_t *old_closure = ctx->current_closure;
+                    ctx->current_closure = func.as.lmb->closure;
                     ctx->stack = new_stack;
                     func_decl_t decl = ctx->func_decls[func.as.lmb->decl_idx];
                     ctx->ic = decl.jmp_addr;
@@ -1714,6 +1737,14 @@ lua_val_t vm_run(vm_context_t *ctx){
                     // TODO capture upvals etc...
 
                     lua_val_t retval = vm_run(ctx);
+                    // Here we need to get every upvalue that points into
+                    // the function's stack, and close that.
+                    upvalue_t *head = ctx->stack->open_upvals;
+                    while(head != NULL){
+                        head->closed = *head->location;
+                        head->location = &head->closed;
+                        head = head->next;
+                    }
                     free(new_stack);
                     ctx->ic = old_ic;
                     ctx->stack = old_stack;
@@ -1768,6 +1799,16 @@ lua_val_t vm_run(vm_context_t *ctx){
                     .as.lmb=lmb
                 };
                 stack_push(ctx->stack,val);
+            }
+            break;
+            case GETUPVAL:{
+                lua_val_t *val = ctx->current_closure->upvals[inst.arg]->location;
+                stack_push(ctx->stack,*val);
+            }
+            break;
+            case SETUPVAL:{
+                lua_val_t val = stack_pop(ctx->stack);
+                *ctx->current_closure->upvals[inst.arg]->location = val;
             }
             break;
             case INVALID: default:

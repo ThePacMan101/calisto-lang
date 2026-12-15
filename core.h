@@ -130,10 +130,11 @@ struct _lua_val_t{
 struct _upvalue_t{
     lua_val_t *location;
     lua_val_t closed;
+    upvalue_t *next;
 };
 
 struct _closure_t{
-    upvalue_t upvals[255];
+    upvalue_t *upvals[255];
     uint8_t n_upvals;
 };
 
@@ -154,6 +155,7 @@ struct _lua_table_t{
 struct _stack_t{
     lua_val_t data[STACK_MAX];
     uint64_t  base;
+    upvalue_t *open_upvals;
 };
 
 

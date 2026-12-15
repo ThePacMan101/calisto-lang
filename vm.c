@@ -342,7 +342,7 @@ int main(int argc,char* argv[]){
     context.current_closure = NULL;
     context.is = &instruction_list;
     context.ct = &const_table;
-    stack_t stack = {.base=0};
+    stack_t stack = {.base=0,.open_upvals=NULL};
     context.stack = &stack;
     context.ic = 0;
     lua_table_t _G;
