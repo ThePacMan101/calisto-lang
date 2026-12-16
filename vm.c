@@ -347,6 +347,20 @@ int main(int argc,char* argv[]){
     context.ic = 0;
     lua_table_t _G;
     init_globals(&_G);
+
+    // populate arg table
+    lua_table_t arg;
+    lua_table_init(&arg);
+    for(int i =  1; i < argc ; ++i){
+        lua_table_add(&arg,
+        (lua_val_t){.type=LUA_INT,.as.integer=i-1},
+        (lua_val_t){.type=LUA_STRING,.as.str=argv[i]});
+    }
+    lua_table_add(&_G,
+        (lua_val_t){.type=LUA_STRING,.as.str="arg"},
+        (lua_val_t){.type=LUA_TABLE,.as.tab=&arg});
+
+
     context._G = &_G;
     vm_run(&context);
 
