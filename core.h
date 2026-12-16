@@ -166,3 +166,5 @@ double  bits_to_double(int64_t b);
 char* const_table_get(const_table_t *ct, uint32_t idx);
 void init_globals(lua_table_t *_G);
 lua_val_t vm_run(vm_context_t *ctx);
+void lua_table_add(lua_table_t *tab, lua_val_t key,lua_val_t val);
+void lua_table_init(lua_table_t *tab);
