@@ -798,7 +798,7 @@ lua_table_t* get_lib_math(){
     (lua_val_t){.type=LUA_INT,.as.integer=INT64_MIN});
 
 
-    lua_lambda_t* aux = calloc(12,sizeof(lua_lambda_t));
+    lua_lambda_t* aux = calloc(13,sizeof(lua_lambda_t));
     aux[0].builtin  = builtin_math_ceil;
     aux[1].builtin  = builtin_math_floor;
     aux[2].builtin  = builtin_math_sin;
@@ -811,6 +811,7 @@ lua_table_t* get_lib_math(){
     aux[9].builtin  = builtin_math_abs;
     aux[10].builtin = builtin_math_sqrt;
     aux[11].builtin = builtin_math_tointeger;
+    aux[12].builtin = builtin_math_type;
 
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="ceil"},
     (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[0]});
@@ -847,6 +848,9 @@ lua_table_t* get_lib_math(){
 
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="tointeger"},
     (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[11]});
+
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="type"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[12]});
 
     return lib_math;
 }
