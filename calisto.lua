@@ -777,7 +777,12 @@ escape_string = function(str)
             new_str[i] = char
         end
     end
-    return table.concat(new_str)
+    -- I will not use table.concat, because that's quite annoying to implement
+    ret = ""
+    for i=1,#new_str do
+        ret = ret .. new_str[i]
+    end
+    return ret
 end
 
 AST.print = function(ast,identation)
