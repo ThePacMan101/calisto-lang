@@ -380,6 +380,35 @@ void stack_set_at(stack_t* stack,uint64_t idx,lua_val_t val){
     stack->data[idx] = val;
 }
 
+lua_val_t builtin_tonumber(vm_context_t *ctx,uint8_t num_args){
+    if(num_args<1)
+        RUNTIME_ERROR("bad argument #1 to 'tonumber' (value expected)");
+
+    lua_val_t *args = calloc(num_args,sizeof(lua_val_t));
+    for(int i = num_args-1 ; i >= 0 ; --i)
+        args[i] = stack_pop(ctx->stack);
+
+    lua_val_t num  = args[0];
+    lua_val_t base = {.type=LUA_NIL};
+    if(num_args >= 2){
+        base = args[1];
+        if(base.type != LUA_NIL && base.type != LUA_INT && base.type != LUA_FLOAT){
+            RUNTIME_ERROR("bad argument #2 to 'tonumber' (expected number, got '%s')",
+            lua_type_as_string(base.type));
+        }
+        if(!lua_val_is_integral(base)){
+            RUNTIME_ERROR("bad argument #2 to 'tonumber' (number has no integer representation)");
+        }
+        base.as.integer = lua_val_integral_to_int(base);
+    }
+
+    if(base.type == LUA_NIL){
+        return string_to_number(num);
+    }else{
+        RUNTIME_ERROR("'tonumber' with argument for base is not currently supported");
+    }
+}
+
 lua_val_t builtin_print(vm_context_t *ctx,uint8_t num_args){
     if(num_args == 0) {
         fprintf(stdout,"\n");
@@ -476,6 +505,23 @@ lua_val_t builtin_type(vm_context_t *ctx,uint8_t num_args){
     return (lua_val_t){.type=LUA_STRING,.as.str="unkown type"}; // unreachable
 }
 
+
+lua_val_t builtin_math_tointeger(vm_context_t *ctx,uint8_t num_args){
+    if(num_args<1)
+        RUNTIME_ERROR("bad argument #1 to 'tointeger' (value expected)");
+
+    // pop unused args
+    for(int _ = 0 ; _ < num_args-1 ; ++_) (void) stack_pop(ctx->stack);
+
+    lua_val_t val = stack_pop(ctx->stack);
+    if(lua_val_is_integral(val)){
+        uint64_t x = lua_val_integral_to_int(val);
+        return (lua_val_t){.type=LUA_INT,.as.integer=x};
+    }else{
+        return (lua_val_t){.type=LUA_NIL};
+    }
+}
+
 lua_val_t builtin_math_type(vm_context_t *ctx,uint8_t num_args){
     if(num_args<1)
         RUNTIME_ERROR("bad argument #1 to 'type' (value expected)");
@@ -497,7 +543,7 @@ lua_val_t builtin_math_type(vm_context_t *ctx,uint8_t num_args){
 
 
 #define builtin_from_math(func,cfunc) \
-lua_val_t builtin_##func (vm_context_t *ctx, uint8_t num_args){ \
+lua_val_t builtin_math_##func (vm_context_t *ctx, uint8_t num_args){ \
     if(num_args < 1) \
         RUNTIME_ERROR("bad argument #1 for '%s' (value expected)",#func); \
     for(int _=0;_<num_args-1;++_) (void)stack_pop(ctx->stack); \
@@ -553,7 +599,7 @@ static char* read_until(FILE*fp, int stop){
     buff[len] = '\0';
     return buff;
 }
-lua_val_t builtin_write(vm_context_t *ctx,uint8_t num_args){
+lua_val_t builtin_io_write(vm_context_t *ctx,uint8_t num_args){
     FILE* fp = get_curr_output_handle();
     lua_val_t* args = calloc(num_args,sizeof(lua_val_t));
     for(int i = num_args-1 ; i >= 0 ; --i){
@@ -578,7 +624,7 @@ lua_val_t builtin_write(vm_context_t *ctx,uint8_t num_args){
     free(args);
     return (lua_val_t){.type=LUA_NIL};
 }
-lua_val_t builtin_read(vm_context_t *ctx,uint8_t num_args){
+lua_val_t builtin_io_read(vm_context_t *ctx,uint8_t num_args){
     FILE* fp = get_curr_input_handle();
     lua_val_t* args = calloc(num_args,sizeof(lua_val_t));
     for(int i = num_args-1 ; i >= 0 ; --i){
@@ -598,7 +644,7 @@ lua_val_t builtin_read(vm_context_t *ctx,uint8_t num_args){
     if(str == NULL) return (lua_val_t){.type=LUA_NIL};
     return (lua_val_t){.type=LUA_STRING,.as.str=str};
 }
-lua_val_t builtin_open(vm_context_t *ctx,uint8_t num_args){
+lua_val_t builtin_io_open(vm_context_t *ctx,uint8_t num_args){
     lua_val_t mode = (lua_val_t){.type=LUA_STRING,.as.str="r"};
     lua_val_t filename;
 
@@ -633,7 +679,7 @@ lua_val_t builtin_open(vm_context_t *ctx,uint8_t num_args){
     }
     return (lua_val_t){.type=LUA_USERDATA_FILE_PTR,.as.userdata=handle};
 }
-lua_val_t builtin_input(vm_context_t *ctx,uint8_t num_args){
+lua_val_t builtin_io_input(vm_context_t *ctx,uint8_t num_args){
     FILE* new_input = stdin;
     for(int i = num_args-1 ; i >= 1 ; ++i){
         (void)stack_pop(ctx->stack);
@@ -651,7 +697,7 @@ lua_val_t builtin_input(vm_context_t *ctx,uint8_t num_args){
 
     return (lua_val_t){.type=LUA_USERDATA_FILE_PTR,.as.userdata=new_input};
 }
-lua_val_t builtin_output(vm_context_t *ctx,uint8_t num_args){
+lua_val_t builtin_io_output(vm_context_t *ctx,uint8_t num_args){
     FILE* new_output = stdout;
     for(int i = num_args-1 ; i >= 1 ; ++i){
         (void)stack_pop(ctx->stack);
@@ -669,7 +715,7 @@ lua_val_t builtin_output(vm_context_t *ctx,uint8_t num_args){
 
     return (lua_val_t){.type=LUA_USERDATA_FILE_PTR,.as.userdata=new_output};
 }
-lua_val_t builtin_close(vm_context_t *ctx,uint8_t num_args){
+lua_val_t builtin_io_close(vm_context_t *ctx,uint8_t num_args){
     FILE* fp = stdout;
     for(int i = num_args-1 ; i >= 1 ; ++i){
         (void)stack_pop(ctx->stack);
@@ -694,13 +740,13 @@ lua_table_t* get_lib_io(){
 
 
     lua_lambda_t * aux = calloc(7,sizeof(lua_lambda_t));
-    aux[0].builtin = builtin_write;
-    aux[1].builtin = builtin_read;
-    aux[2].builtin = builtin_open;
-    aux[3].builtin = builtin_input;
-    aux[4].builtin = builtin_output;
-    aux[5].builtin = builtin_open;
-    aux[6].builtin = builtin_close;
+    aux[0].builtin = builtin_io_write;
+    aux[1].builtin = builtin_io_read;
+    aux[2].builtin = builtin_io_open;
+    aux[3].builtin = builtin_io_input;
+    aux[4].builtin = builtin_io_output;
+    aux[5].builtin = builtin_io_open;
+    aux[6].builtin = builtin_io_close;
 
     lua_table_add(lib_io,(lua_val_t){.type=LUA_STRING,.as.str="stdin"},
     (lua_val_t){.type=LUA_USERDATA,.as.userdata=(void*)stdin});
@@ -753,17 +799,18 @@ lua_table_t* get_lib_math(){
 
 
     lua_lambda_t* aux = calloc(11,sizeof(lua_lambda_t));
-    aux[0].builtin  = builtin_ceil;
-    aux[1].builtin  = builtin_floor;
-    aux[2].builtin  = builtin_sin;
-    aux[3].builtin  = builtin_cos;
-    aux[4].builtin  = builtin_tan;
-    aux[5].builtin  = builtin_exp;
-    aux[6].builtin  = builtin_log;
-    aux[7].builtin  = builtin_deg;
-    aux[8].builtin  = builtin_rad;
-    aux[9].builtin  = builtin_abs;
-    aux[10].builtin = builtin_sqrt;
+    aux[0].builtin  = builtin_math_ceil;
+    aux[1].builtin  = builtin_math_floor;
+    aux[2].builtin  = builtin_math_sin;
+    aux[3].builtin  = builtin_math_cos;
+    aux[4].builtin  = builtin_math_tan;
+    aux[5].builtin  = builtin_math_exp;
+    aux[6].builtin  = builtin_math_log;
+    aux[7].builtin  = builtin_math_deg;
+    aux[8].builtin  = builtin_math_rad;
+    aux[9].builtin  = builtin_math_abs;
+    aux[10].builtin = builtin_math_sqrt;
+    aux[11].builtin = builtin_math_tointeger;
 
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="ceil"},
     (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[0]});
@@ -798,10 +845,13 @@ lua_table_t* get_lib_math(){
     lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="sqrt"},
     (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[10]});
 
+    lua_table_add(lib_math,(lua_val_t){.type=LUA_STRING,.as.str="tointeger"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[11]});
+
     return lib_math;
 }
 
-lua_val_t builtin_len(vm_context_t*ctx,uint8_t num_args){
+lua_val_t builtin_string_len(vm_context_t*ctx,uint8_t num_args){
     lua_val_t *args = calloc(num_args,sizeof(lua_val_t));
     for(int i = num_args-1 ; i >= 0 ; --i)
         args[i] = stack_pop(ctx->stack);
@@ -828,7 +878,7 @@ lua_val_t builtin_len(vm_context_t*ctx,uint8_t num_args){
     }
 }
 
-lua_val_t builtin_sub(vm_context_t *ctx,uint8_t num_args){
+lua_val_t builtin_string_sub(vm_context_t *ctx,uint8_t num_args){
     lua_val_t *args = calloc(num_args,sizeof(lua_val_t));
     for(int i = num_args-1 ; i >= 0 ; --i)
         args[i] = stack_pop(ctx->stack);
@@ -860,10 +910,37 @@ lua_val_t builtin_sub(vm_context_t *ctx,uint8_t num_args){
 
     if(i.as.integer > j.as.integer) return (lua_val_t){.type=LUA_STRING,.as.str=""};
 
-    char* buff  = malloc(j.as.integer-i.as.integer+1L);
+    size_t n = j.as.integer-i.as.integer+1;
+    char* buff  = malloc(n+1);
 
-    strcpy(buff,s.as.str+(i.as.integer-1));
+    memcpy(buff,s.as.str+(i.as.integer-1),n);
     buff[j.as.integer - i.as.integer + 1] = '\0';
+
+    return (lua_val_t){.type=LUA_STRING,.as.str=buff};
+}
+
+
+
+lua_val_t builtin_string_format(vm_context_t *ctx,uint8_t num_args){
+    lua_val_t *args = calloc(num_args,sizeof(lua_val_t));
+    for(int i = num_args-1 ; i >= 0 ; --i)
+        args[i] = stack_pop(ctx->stack);
+    if(num_args<1)
+        RUNTIME_ERROR("bad argument #1 to 'format' (string expected, got no value)");
+    if(args[0].type != LUA_STRING)
+        RUNTIME_ERROR("bad argument #1 to 'format' (string expected, got %s)",
+        lua_type_as_string(args[0].type));
+
+    if(num_args > 2)
+        RUNTIME_ERROR("string.format currently only supports a single format item");
+
+    // heuristcally allocate the size plus 64 bytes
+    // I know this can break, it just has to be simple
+    size_t n = strlen(args[0].as.str)+64;
+    char* buff = calloc(n,sizeof(char));
+
+    snprintf(buff,n,args[0].as.str,args[1].as.str);
+    free(args);
 
     return (lua_val_t){.type=LUA_STRING,.as.str=buff};
 }
@@ -872,9 +949,10 @@ lua_table_t* get_lib_string(){
     lua_table_t *lib_string = malloc(sizeof(lua_table_t));
     lua_table_init(lib_string);
 
-    lua_lambda_t* aux = calloc(2,sizeof(lua_lambda_t));
-    aux[0].builtin = builtin_len;
-    aux[1].builtin = builtin_sub;
+    lua_lambda_t* aux = calloc(4,sizeof(lua_lambda_t));
+    aux[0].builtin = builtin_string_len;
+    aux[1].builtin = builtin_string_sub;
+    aux[2].builtin = builtin_string_format;
 
     lua_table_add(lib_string,(lua_val_t){.type=LUA_STRING,.as.str="len"},
     (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[0]});
@@ -882,23 +960,88 @@ lua_table_t* get_lib_string(){
     lua_table_add(lib_string,(lua_val_t){.type=LUA_STRING,.as.str="sub"},
     (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[1]});
 
-//     lua_table_add(lib_string,(lua_val_t){.type=LUA_STRING,.as.str="lower"},
-//     (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_lower}});
-//
-//     lua_table_add(lib_string,(lua_val_t){.type=LUA_STRING,.as.str="upper"},
-//     (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_upper}});
-//
-//     lua_table_add(lib_string,(lua_val_t){.type=LUA_STRING,.as.str="rep"},
-//     (lua_val_t){.type=LUA_LAMBDA,.as.lmb=(lua_lambda_t){.is_builtin=true,.builtin=builtin_rep}});
+    lua_table_add(lib_string,(lua_val_t){.type=LUA_STRING,.as.str="format"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[2]});
+
 
     return lib_string;
 }
 
+lua_val_t builtin_os_exit(vm_context_t *ctx,uint8_t num_args){
+    lua_val_t *args = calloc(num_args,sizeof(lua_val_t));
+    for(int i = num_args-1 ; i >= 0 ; --i)
+        args[i] = stack_pop(ctx->stack);
+
+    int exit_code;
+
+    if(num_args < 1) exit_code = 0;
+    else exit_code = lua_val_integral_to_int(args[0]);
+
+    free(args);
+    exit(exit_code);
+}
+
+lua_table_t *get_lib_os(){
+    lua_table_t *lib_os = malloc(sizeof(lua_table_t));
+    lua_table_init(lib_os);
+
+    lua_lambda_t* aux = calloc(1,sizeof(lua_lambda_t));
+    aux[0].builtin = builtin_os_exit;
+
+    lua_table_add(lib_os,(lua_val_t){.type=LUA_STRING,.as.str="exit"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[0]});
+
+    return lib_os;
+}
+
+lua_val_t builtin_table_unpack(vm_context_t *ctx,uint8_t num_args){
+    // We will use a non orthodox method to implement this
+    // We will directly push to the stack some of the values
+    // and return the last value
+    // this is an emulation of a function with multiple return values
+
+    lua_val_t *args = calloc(num_args,sizeof(lua_val_t));
+    for(int i = num_args-1 ; i >= 0 ; --i)
+        args[i] = stack_pop(ctx->stack);
+
+    lua_val_t tab = args[0];
+    free(args);
+
+    if(tab.type != LUA_TABLE){
+        RUNTIME_ERROR("bad argument #1 to 'unpack' (table expected, got %s)",
+        lua_type_as_string(tab.type));
+    }
+    uint64_t tab_sz = lua_table_arr_size(tab.as.tab);
+
+    // push eveyyone but the last element
+    for(uint64_t i = 1 ; i <= tab_sz-1 ; ++i){
+        lua_val_t idx = (lua_val_t){.type=LUA_INT,.as.integer=i};
+        stack_push(ctx->stack,lua_table_get(tab.as.tab,idx));
+    }
+
+    // return the last element
+    return lua_table_get(tab.as.tab,(lua_val_t){.type=LUA_INT,.as.integer=tab_sz});
+}
+
+lua_table_t *get_lib_table(){
+    lua_table_t *lib_table = malloc(sizeof(lua_table_t));
+    lua_table_init(lib_table);
+
+    lua_lambda_t* aux = calloc(1,sizeof(lua_lambda_t));
+    aux[0].builtin = builtin_table_unpack;
+
+    lua_table_add(lib_table,(lua_val_t){.type=LUA_STRING,.as.str="unpack"},
+    (lua_val_t){.type=LUA_LAMBDA,.as.lmb=&aux[0]});
+
+    return lib_table;
+}
+
 void init_globals(lua_table_t *_G){
     lua_table_init(_G);
-    lua_lambda_t *aux = calloc(2,sizeof(lua_lambda_t));
+    lua_lambda_t *aux = calloc(3,sizeof(lua_lambda_t));
     aux[0].builtin = builtin_print;
     aux[1].builtin = builtin_type;
+    aux[2].builtin = builtin_tonumber;
 
     lua_table_add(
         _G,
@@ -906,6 +1049,24 @@ void init_globals(lua_table_t *_G){
         (lua_val_t){
             .type=LUA_LAMBDA,
             .as.lmb=&aux[0]
+        }
+    );
+
+    lua_table_add(
+        _G,
+        (lua_val_t){.type=LUA_STRING,.as.str="type"},
+        (lua_val_t){
+            .type=LUA_LAMBDA,
+            .as.lmb=&aux[1]
+        }
+    );
+
+    lua_table_add(
+        _G,
+        (lua_val_t){.type=LUA_STRING,.as.str="tonumber"},
+        (lua_val_t){
+            .type=LUA_LAMBDA,
+            .as.lmb=&aux[2]
         }
     );
 
@@ -938,13 +1099,21 @@ void init_globals(lua_table_t *_G){
 
     lua_table_add(
         _G,
-        (lua_val_t){.type=LUA_STRING,.as.str="type"},
+        (lua_val_t){.type=LUA_STRING,.as.str="os"},
         (lua_val_t){
-            .type=LUA_LAMBDA,
-            .as.lmb=&aux[1]
+            .type=LUA_TABLE,
+            .as.tab=get_lib_os()
         }
     );
 
+    lua_table_add(
+        _G,
+        (lua_val_t){.type=LUA_STRING,.as.str="table"},
+        (lua_val_t){
+            .type=LUA_TABLE,
+            .as.tab=get_lib_table()
+        }
+    );
 
     lua_table_add(
         _G,
