@@ -124,10 +124,15 @@ Lexer.next = function()
 end
 
 Lexer.get_text_at_line = function(line)
-    local skip_line = string.gmatch(Lexer.code_string,"[^\n]*")
-    local text
-    for _=1,line do
-        text = skip_line()
+    local text = ""
+    local curr_line = 1
+    for i=1,#Lexer.code_string do
+        local char = string.sub(Lexer.code_string,i,i)
+        if char == "\n" then
+            curr_line = curr_line + 1
+        elseif curr_line == line then
+            text = text..char
+        end
     end
     return text
 end
