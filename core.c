@@ -798,7 +798,7 @@ lua_table_t* get_lib_math(){
     (lua_val_t){.type=LUA_INT,.as.integer=INT64_MIN});
 
 
-    lua_lambda_t* aux = calloc(11,sizeof(lua_lambda_t));
+    lua_lambda_t* aux = calloc(12,sizeof(lua_lambda_t));
     aux[0].builtin  = builtin_math_ceil;
     aux[1].builtin  = builtin_math_floor;
     aux[2].builtin  = builtin_math_sin;
