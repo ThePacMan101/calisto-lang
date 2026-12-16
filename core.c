@@ -432,7 +432,7 @@ lua_val_t builtin_print(vm_context_t *ctx,uint8_t num_args){
             fprintf(stdout,"%ld",args[0].as.integer);
             break;
         case LUA_FLOAT:
-            fprintf(stdout,"%lf",args[0].as.flt);
+            fprintf(stdout,"%.17g",args[0].as.flt);
             break;
         case LUA_TABLE:
             fprintf(stdout,"table: %p",&args[0]);
